@@ -46,11 +46,40 @@
 4. **ต้องการ WebView2 Runtime** — Windows 11 มีในตัว, Windows 10 เก่าอาจต้องโหลดเพิ่ม (ของเดิมมีแค่ .NET Framework ที่มักมีอยู่แล้ว)
 5. **Office conversion ยังพึ่ง MS Office จริงผ่าน COM** เท่าของเดิม (ไม่ worse แต่ไม่ improved) และ CDA rip เป็น IOCTL ใหม่ — ยังไม่ผ่านเครื่องที่มี CD จริง (manual acceptance)
 
-## ❓ รอผลการวัดจาก Phase 3 (QA `cleo`)
+## ❓ รอยผลการวัดจาก Phase 3 (QA `cleo`)
 - throughput + peak RAM 550 ไฟล์ (G4) เทียบกับ expectation ของเดิม (A/B ตรง ๆ ทำไม่ได้เพราะไม่ได้ build C# บนเครื่องนี้)
 - ความเสถียร concurrency เมื่อไม่มี `-race` (gcc ติดตั้งไม่ได้/CGO ปิดตามกฎโปรเจกต์) — ใช้อาการ GOMAXPROCS + repeat ×3 แทน
 - right-click 500+ ไฟล์จาก Explorer จริง (G6 manual checklist)
 
-**สรุปสั้น**: side orchestration (คิว, process, cancel, startup, 500+ files, ไม่ต้อง admin) ชนะขาด
-side codec ภาพนิ่งล้วน (xcf/RAW/heic/svg + ความเร็ว encode) ของเดิมยังกิน ours — ระบุไว้ตรง ๆ
+---
+
+## 🔄 UPDATE 2026-11-29 (หลังไฟล์นี้ถูกเขียนครั้งแรก — สถานะหลายข้ออัปเดตแล้ว)
+
+### ✅ ดีกว่าเพิ่มอีก 3 ข้อ
+1. **เมนู Windows 11 แบบใหม่** — ของเดิม (COM extension) โผล่เฉพาะ "แสดงตัวเลือกเพิ่มเติม" เท่านั้น
+   → ของเรา: verb tree ทรง numbered (`shell\01_Images…`) + MUIVerb + SubCommands + `MultiSelectModel=Player`
+   รองรับเมนูใหม่ Win11 พร้อมเพดาน 16 รายการแบบ balance (Images 5/Video 3/Audio 3/Pdf/Configure)
+   — แก้ปัญหาเมนูยาวเกินที่ shell32 ตัดทิ้งเงียบ ๆ ของเดิมเคยเจอ
+2. **Race-proven แล้วจริง** — ติดตั้ง gcc portable (w64devkit, per-command ไม่แตะ system PATH) →
+   `go test -race -count=3` เขียวทั้งโมดูล, เจอ+แก้ data race จริง 4 จุด + bug ลบไฟล์ตอน cancel อีก 1
+   (ยกเลิกข้อความ ❓ ข้อ 2 ด้านบน)
+3. **แพ็กเกจเล็กลง 10 เท่า** — installer ของเดิม ~130MB; ของเรา release zip ทั้งก้อน (2 exe + ffmpeg + license) = **40MB**, ตัวแอป 13MB, Ghostscript on-demand
+
+### 📊 ตัวเลข G4 ที่วัดแล้ว (แทน ❓ ข้อ 1 — ฝั่งเราอย่างเดียว ยังไม่มี A/B กับของเดิม)
+| เวิร์กโหลด (550 ไฟล์, ชื่อไทย+spaces+parens) | ผล |
+|---|---|
+| To Webp (pool=2) | 550/550, 13.6 img/s, peak 671MB, timestamp/decode 100% |
+| Scale 25%→Jpg (pure-Go ใน-process) | 53.8 img/s — พิสูจน์ว่าถ้าไม่ต้อง spawn process เราเร็วขึ้น 4 เท่า |
+| Rotate→Jpg | 45.1 img/s |
+| Storm 25 launches | 550/550 เหลือ primary เดียว, ศูนย์ collision |
+
+### 🔧 แผนเพิ่มสปีดที่วางไว้ (ยังไม่ทำ — เรียงตามความคุ้ม)
+1. ปล่อย pool เต็ม CPU สำหรับงาน spawn-bound (ตั้งได้ตั้งแต่ตอนนี้ใน Settings, 0=auto)
+2. **Batch-fan**: ยัดหลายไฟล์เข้า ffmpeg คำสั่งเดียว ลด startup ~200ms/ไฟล์ → คาด To Webp 13→35–50 img/s
+3. Buffer pool + GC tuning (peak RAM ครึ่งหนึ่ง)
+4. JPG→Jpg สั้น ๆ ผ่าน YCbCr ไม่ต้องแปลง RGB
+5. ต่อ `magick.exe` เป็น optional engine (interface `domain.Converter` เว้นช่องไว้แล้ว) → คืน xcf/RAW/heic/svg + ความเร็วระดับของเดิม
+
+**สรุปสั้น**: side orchestration (คิว, process, cancel, startup, 500+ files, ไม่ต้อง admin, เมนู Win11) ชนะขาด
+side codec ภาพนิ่งล้วน (xcf/RAW/heic/svg + ความเร็ว encode ต่อไฟล์) ของเดิมยังกิน ours — ระบุไว้ตรง ๆ
 ใน `docs/00` §7 แล้วว่า gap เหล่านี้ deliberate และต่อ `magick.exe` กลับมาได้ภายหลังโดยไม่ต้อง redesign

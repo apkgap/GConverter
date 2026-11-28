@@ -1,0 +1,139 @@
+# GConverter
+
+A modernized port of **File Converter** to **Go + Wails v2 + React**, for Windows 10/11 x64.
+Convert images, audio, video, PDFs, Office documents and more straight from the Explorer
+right-click menu — including 500+ file batches in one queue.
+
+Free to use and redistribute under **GPL-3.0-or-later** (see `LICENSE.md`, `THIRD_PARTY.md`).
+
+## Acknowledgements
+
+GConverter is a port of **File Converter** — Copyright © 2014 Adrien Allard
+([Tichau/FileConverter](https://github.com/Tichau/FileConverter)), licensed under GPL-3.0.
+The conversion semantics (output formats, encoder mappings, the preset concept, the XML
+settings schema) originate from that project. This port was built by studying that source
+under the terms of GPL-3.0, and it is distributed under GPL-3.0-or-later in return.
+Big thanks to Adrien Allard and the File Converter contributors for a decade of great,
+genuinely useful open-source software.
+
+## How this project was built (AI agents, in plain English)
+
+This repository was developed almost entirely by **AI coding agents** coordinated by a
+planner session — here is exactly how, because we think the process is as interesting as
+the product.
+
+### Stage 1 — three analysts read the original C# code in parallel
+
+Three AI agents were dispatched at the same time, each writing one deep specification
+document extracted line-by-line from the legacy source (every formula, table, flag and
+edge case, cited with `file:line`):
+
+| Agent | What it dissected | Output |
+|---|---|---|
+| **Engine analyst** | every conversion pipeline: ffmpeg argument templates, bitrate/quality math (37 exact breakpoints), ImageMagick-era image rules, ICO/GIF/Office/CD-audio chains, job lifecycle & file-safety rules | `docs/01_COMPRESSION_ENGINE.md` |
+| **Data analyst** | the XML settings format (v4 + migrations v1–v4), **all 76 default presets** cataloged row-by-row, the 24-token output-filename template engine, path validation/uniqueness rules | `docs/02_PRESETS_AND_FILES.md` |
+| **System analyst** | the Windows shell-extension protocol, CLI flags + exit codes, single-instance problems with 500-file selections, queue concurrency, every window/MVVM behavior, 154 UI strings + 29 locale files | `docs/03_QUEUE_AND_SYSTEM_CONTRACT.md` |
+
+### Stage 2 — a hostile auditor double-checked everything
+
+A fourth agent re-verified the three specs **against the real C# source**, machine-counted
+every table (presets, extensions, error codes, locales), and fixed 22 caught defects —
+then condensed all three specs into one frozen blueprint
+(`docs/00_MASTER_BLUEPRINT_GO_WAILS.md`: shared types, 27 bound methods, event schemas,
+concurrency design) so the builders could work in parallel without drifting apart.
+
+### Stage 3 — four builders, non-overlapping turf
+
+A foundation pass locked the shared types first; then four agents built simultaneously,
+each owning directories no other agent may touch:
+
+| Agent | Built |
+|---|---|
+| **Config builder** | settings XML engine with v1–v4 migration + golden-file tests, template engine, diagnostics logger |
+| **Engine builder** | all conversion pipelines (ffmpeg process supervisor with Job Objects, pure-Go image pipeline, hand-rolled ICO/IDispatch-COM/CD-audio), job queue, clipboard |
+| **Shell builder** | Wails host + all 27 bound methods, named-pipe single-instance coalescer, context-menu registry installer, CLI parser with legacy exit codes, 28 locale catalogs |
+| **UI builder** | React + strict-TypeScript app: virtualized 500-row queue at 60 fps, preset studio, settings, diagnostics — zero `any`, zero stubs |
+
+### Stage 4 — QA that runs the real thing
+
+* **~250 Go tests** across 13 packages, re-run repeatedly (`-count=3`) plus a race-detector
+  sweep with a portable C toolchain (4 real data races were found this way and fixed at
+  root cause — see `docs/QA_RELEASE_REPORT.md` addendum).
+* **550-file stress test** with Thai Unicode filenames, spaces and parentheses: 550/550
+  outputs, every file decoded and its original UTC timestamp verified.
+* **Live Windows tests**: named-pipe burst from 25 simulated Explorer launches → collapses
+  to a single window; context-menu register → convert → unregister round-trip with proof
+  that unrelated registry keys are untouched.
+* Anti-cheat rules on the agents themselves: no `TODO`s, no stub converters, no mocks in
+  shipped code, and every count in every doc machine-verified.
+
+### Techniques worth stealing
+
+Phase-gated swarm prompts · verbatim extraction with source citations · hostile-audit pass
+before any code · a frozen contract document as the single source of truth · strictly
+non-overlapping write scopes for parallel agents · per-agent checkpoint logs so a crash
+never loses work · machine-counted numbers everywhere · real-binary QA instead of
+"trust me bro".
+
+The orchestrator + every agent ran on **Qwen3.8-Flash** via the **Charmbracelet Crush CLI**
+(~14 agent sessions, ~1,700 tool calls). The **exact prompts** used to dispatch every
+stage are archived verbatim in [`docs/prompts/`](docs/prompts/README.md) — and the
+methodology they implement comes from the user-authored phase briefs in [`prompts/`](prompts/).
+Full toolchain/version tables: [`docs/BUILD_PROCESS.md`](docs/BUILD_PROCESS.md).
+
+## Repository sitemap
+
+| Path | Role |
+|---|---|
+| `main.go`, `app*.go` | Wails host, bound methods (27 + middleware), 8 events, headless CLI dispatch |
+| `internal/domain/` | frozen contracts: types, enums, DTOs, interfaces — the single source of truth |
+| `internal/config/` | Settings XML v4 load/save, v1→v4 migrations, preset CRUD, registry access |
+| `internal/pathutil/` | output-filename template engine (24 tokens), unique paths, validation |
+| `internal/diagnostics/` | ring-buffer logger, `Diagnostics.log`, event sink seam |
+| `internal/converter/` | ffmpeg / image / ICO / GIF / Office / CD-audio / Ghostscript pipelines |
+| `internal/engine/` | job lifecycle state machine, bounded pool, 80 ms batched progress, cancel |
+| `internal/clipboard/` | CF_HDROP Windows clipboard writer |
+| `internal/ipc/` | CLI parser, named-pipe single instance, 150 ms batch coalescer |
+| `internal/shell/` | context-menu registry installer (Windows 10 + 11 shapes, safe uninstall) |
+| `internal/mwmanager/` | middleware status + user-confirmed on-demand Ghostscript installer |
+| `cmd/shell-launcher/` | tiny GUI-subsystem helper invoked by Explorer verbs |
+| `frontend/` | React + TypeScript UI (virtualized queue, preset studio, 28 locales) |
+| `assets/` | embedded `Settings.default.xml` + `i18n/*.json` locale catalogs |
+| `build/bin/`, `build/middleware/` | release artifacts (exes, staged middleware zips) |
+| `docs/` | blueprint, specs, audit, QA, comparison, process & **prompt archive** |
+| `prompts/` | user-authored methodology briefs (phases 1→3) |
+| `tests/stress/` | 550-file integration suites |
+| `PROGRESS.md`, `BUILDLOG_*.md` | agent checkpoint ledgers (crash-resume playbook) |
+
+## Quick start (portable)
+
+1. Build or download `gconverter.exe` + `gconverter-launcher.exe` into one folder.
+   Release zips ship `ffmpeg.exe` next to the exe (bundled, GPL-3.0).
+2. PDF presets need Ghostscript (AGPL-3.0): GConverter offers a one-click, user-confirmed
+   on-demand install into your user folder (no admin rights); or place `gswin64c.exe` +
+   `gsdll64.dll` next to the exe / on PATH yourself (`docs/MIDDLEWARE_PLAN.md`).
+3. Run `gconverter.exe --register-shell-extension <path>` — or open
+   `gconverter.exe --settings` and press **Register context menu**.
+4. Right-click files → **GConverter** → pick a preset. Done.
+
+## Building from source
+
+```
+cd frontend && npm install && npm run build && cd ..
+CGO_ENABLED=0 go build -tags production -trimpath -buildvcs=false -ldflags "-s -w -H windowsgui" -o build/bin/gconverter.exe .
+CGO_ENABLED=0 go build -tags production -trimpath -buildvcs=false -ldflags "-s -w -H windowsgui" -o build/bin/gconverter-launcher.exe ./cmd/shell-launcher
+```
+
+Requires Go 1.22+ and Node 18+. Tests: `go test ./...` (add `-race` where a C toolchain
+exists — e.g. portable w64devkit, per-command `CGO_ENABLED=1` only). The `production`
+build tag is **mandatory**: without it Wails links a dev stub.
+
+## License
+
+Copyright (C) 2026 GConverter contributors (maintainer: [apkgap](https://github.com/apkgap)).
+Copyright (C) 2014-2024 Adrien Allard — the original File Converter this work is a
+GPL-3.0-based port of.
+
+This program is free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License as published by the Free Software Foundation, either
+version 3 of the License, or (at your option) any later version. See `LICENSE.md`.

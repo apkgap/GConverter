@@ -1,0 +1,140 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   GConverter — Metronic 8/9 (KeenThemes) Desktop Dashboard Theme
+--------------------------------------------------------------------------- */
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Metronic Light Mode Surface Tokens */
+:root {
+  --fc-window: 249 249 249;       /* #F9F9F9 Metronic gray-100 canvas */
+  --fc-background: 255 255 255;   /* #FFFFFF crisp card surface */
+  --fc-button: 255 255 255;       /* #FFFFFF control surface */
+  --fc-button-hover: 233 243 255; /* #E9F3FF Metronic primary-light */
+  --fc-tile-hover: 241 241 244;   /* #F1F1F4 Metronic gray-200 */
+  --fc-border: 219 223 233;       /* #DBDFE9 Metronic gray-300 */
+  --fc-tile-border: 241 241 244;  /* #F1F1F4 subtle card border */
+  --fc-text: 7 20 55;             /* #071437 Metronic gray-900 */
+  --fc-secondary: 120 130 157;    /* #78829D Metronic gray-600 */
+  --fc-main-lighter: 233 243 255; /* #E9F3FF Metronic primary-light */
+}
+
+/* Metronic Dark Mode Surface Tokens */
+html.dark {
+  --fc-window: 15 16 20;          /* #0F1014 Metronic dark canvas */
+  --fc-background: 21 23 28;      /* #15171C Metronic dark card */
+  --fc-button: 27 28 34;          /* #1B1C22 Metronic dark control */
+  --fc-button-hover: 23 35 49;    /* #172331 Metronic dark primary-light */
+  --fc-tile-hover: 31 33 42;      /* #1F212A Metronic dark hover */
+  --fc-border: 38 39 47;          /* #26272F Metronic dark border */
+  --fc-tile-border: 38 39 47;     /* #26272F dark card border */
+  --fc-text: 245 245 245;         /* #F5F5F5 crisp dark heading */
+  --fc-secondary: 154 156 174;    /* #9A9CAE Metronic dark muted */
+  --fc-main-lighter: 23 35 49;    /* #172331 dark primary tint */
+}
+
+/* Slim Metronic scrollbars */
+.fc-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--fc-border)) transparent;
+}
+.fc-scroll::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.fc-scroll::-webkit-scrollbar-thumb {
+  background: rgb(var(--fc-border));
+  border-radius: 9999px;
+}
+.fc-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--fc-secondary));
+}
+.fc-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Middle-ellipsis for file paths */
+.fc-middle-ellipsis {
+  direction: rtl;
+  unicode-bidi: bidi-override;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+/* Metronic sleek range slider */
+.fc-range {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+}
+.fc-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #1b84ff;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 6px rgb(27 132 255 / 45%);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.fc-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+.fc-range:disabled::-webkit-slider-thumb {
+  background: #9a9cae;
+  box-shadow: none;
+}
+
+.fc-banner {
+  animation: fc-banner-pulse 2s ease-in-out infinite;
+}
+@keyframes fc-banner-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.86;
+  }
+}
+
+.fc-anim-progress {
+  transition: width 200ms linear;
+}
+
+.fc-textarea {
+  resize: vertical;
+}
+
+/* Crisp Metronic form controls */
+input[type='text'],
+input[type='number'],
+select,
+textarea {
+  border-radius: 0.5rem;
+}
+input[type='text']:focus,
+input[type='number']:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: #1b84ff;
+  box-shadow: 0 0 0 3px rgb(27 132 255 / 15%);
+}

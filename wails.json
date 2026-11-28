@@ -1,0 +1,17 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "gconverter",
+  "outputfilename": "gconverter",
+  "wailsjsdir": "./frontend",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev": "npm run dev",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "info": {
+    "companyName": "apkgap",
+    "productName": "GConverter",
+    "productVersion": "1.0.0",
+    "copyright": "Copyright © apkgap 2026"
+  }
+}

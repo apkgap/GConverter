@@ -1,0 +1,24 @@
+# Go build output
+bin/
+build/bin/
+*.exe
+*.dll
+*.syso
+
+# Wails / frontend
+frontend/node_modules/
+frontend/dist/
+
+# Editor / OS noise
+.vscode/
+.idea/
+Thumbs.db
+
+# Local scratch
+*.log
+*.tmp
+
+# Staged release binaries (large zips) & editor backups
+build/middleware/
+*~
+*.zip

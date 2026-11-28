@@ -6,6 +6,9 @@ right-click menu — including 500+ file batches in one queue.
 
 Free to use and redistribute under **GPL-3.0-or-later** (see `LICENSE.md`, `THIRD_PARTY.md`).
 
+Why switch from the original? The one-page answer: [`docs/COMPARISON_1PAGE.md`](docs/COMPARISON_1PAGE.md)
+(full evidence: `docs/COMPARISON_VS_LEGACY.md` + `docs/QA_RELEASE_REPORT.md`).
+
 ## Acknowledgements
 
 GConverter is a port of **File Converter** — Copyright © 2014 Adrien Allard

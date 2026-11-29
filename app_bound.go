@@ -580,6 +580,16 @@ var allPages = []string{
 	domain.WindowDiagnostics, domain.WindowUpgrade,
 }
 
+// GetActivePage lets the WebView recover navigation emitted before it subscribed.
+func (a *App) GetActivePage() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.activePage == "" {
+		return domain.WindowMain
+	}
+	return a.activePage
+}
+
 // ShowWindow routes to a page (§ 4.1 semantics: unknown key error, idempotent while visible,
 // Settings/Diagnostics/Upgrade open cancel the auto-exit countdown).
 func (a *App) ShowWindow(name string) {
@@ -590,11 +600,13 @@ func (a *App) ShowWindow(name string) {
 		return
 	}
 	a.mu.Lock()
-	if a.shown[name] {
+	if a.shown[name] && a.activePage == name {
 		a.mu.Unlock()
+		a.raiseWindow()
 		return
 	}
 	a.shown[name] = true
+	a.activePage = name
 	autoExitPages := name == domain.WindowSettings || name == domain.WindowDiagnostics ||
 		name == domain.WindowUpgrade
 	a.mu.Unlock()
@@ -641,6 +653,7 @@ func (a *App) CloseWindow(name string) {
 		}
 	}
 	quitNow := len(a.shown) == 0
+	a.activePage = domain.WindowMain
 	a.mu.Unlock()
 
 	if quitNow {

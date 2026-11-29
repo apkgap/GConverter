@@ -99,12 +99,12 @@ func TestContextMenuHKCU6(t *testing.T) {
 	if !strings.Contains(treeDump, launcher) && !strings.Contains(treeDump, exe) {
 		t.Errorf("cascade commands point nowhere valid")
 	}
-	cfg := readValue(t, `Software\Classes\*\shell\GConverter\shell\99_ConfigurePresets\command`, "")
+	cfg := readValue(t, `Software\Classes\*\shell\GConverter\shell\00_ConfigurePresets\command`, "")
 	if !strings.Contains(cfg, "--settings") {
 		t.Errorf("ConfigurePresets command = %q (want ...--settings)", cfg)
 	}
 	if !strings.Contains(treeDump, `--conversion-preset "To Mp3" "%1"`) || !strings.Contains(treeDump, `--conversion-preset "To Pdf" "%1"`) {
-		t.Errorf("Audio/Document presets missing from balanced 16-item cascade")
+		t.Errorf("Audio/Document presets missing from the cascade")
 	}
 
 	// ---- right-click simulation ----

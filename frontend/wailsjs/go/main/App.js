@@ -76,6 +76,10 @@ export function CancelAutoExit() {
   return window.go.main.App.CancelAutoExit();
 }
 
+export function GetActivePage() {
+  return window.go.main.App.GetActivePage();
+}
+
 export function ShowWindow(name) {
   return window.go.main.App.ShowWindow(name);
 }

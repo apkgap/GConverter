@@ -35,6 +35,8 @@ export function EnqueueFiles(presetName: string, paths: string[]): Promise<strin
 export function CancelJob(id: string): Promise<boolean>;
 export function CancelAllJobs(): Promise<number>;
 export function CancelAutoExit(): Promise<void>;
+export function GetActivePage(): Promise<WindowName>;
+
 export function ShowWindow(name: WindowName): Promise<void>;
 export function CloseWindow(name: WindowName): Promise<void>;
 export function GetDiagnosticsLogs(): Promise<DiagnosticsTabDTO[]>;

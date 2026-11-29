@@ -73,7 +73,7 @@ func TestBuildVerbTreeShape(t *testing.T) {
 	}
 	if def[rootKey+`\shell\`+ConfigureItemKey+`\command|`] == "" ||
 		!strings.Contains(def[rootKey+`\shell\`+ConfigureItemKey+`\command|`], "--settings") {
-		t.Fatal("99_ConfigurePresets leaf must carry --settings (the only Settings entry point)")
+		t.Fatal("00_ConfigurePresets leaf must carry --settings (the only Settings entry point)")
 	}
 	if _, bad := def[rootKey+`\shell\02_Audio|`]; bad {
 		t.Fatal("cascading folder key MUST NOT set (Default) — pure cascade parents only")
@@ -189,10 +189,10 @@ func TestBuildVerbTreeRegistersEveryPresetNoDeletion(t *testing.T) {
 
 	// 2) Root-level ordering: category groups first (Images 01, Video 02, Audio 03, collapsed
 	//    single To Pdf 04), then remaining groups alphabetically (Extract leaf 05 < Rotate left
-	//    06 < Scale 50% 07), ConfigurePresets LAST at 99.
+	//    06 < Scale 50% 07), Settings at 00 ahead of all categories.
 	wantRoot := []string{
-		"01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
-		"06_Rotate left", "07_Scale 50%", "99_ConfigurePresets",
+		ConfigureItemKey, "01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
+		"06_Rotate left", "07_Scale 50%",
 	}
 	if got := childKeys(tree, rootKey); strings.Join(got, " | ") != strings.Join(wantRoot, " | ") {
 		t.Fatalf("root children = %v, want %v", got, wantRoot)
@@ -260,9 +260,9 @@ func TestBuildVerbTreeRealCatalogAllPresetsRegistered(t *testing.T) {
 
 	// Root children + the restored folder cascades (the regression's headline victims).
 	wantRoot := []string{
-		"01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract",
+		ConfigureItemKey, "01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract",
 		"06_Rotate left", "07_Rotate right", "08_Scale 1080p", "09_Scale 25%",
-		"10_Scale 720p", "11_Scale 75%", "12_Tempo - Pitch", "99_ConfigurePresets",
+		"10_Scale 720p", "11_Scale 75%", "12_Tempo - Pitch",
 	}
 	if got := childKeys(tree, rootKey); strings.Join(got, " | ") != strings.Join(wantRoot, " | ") {
 		t.Fatalf("root children = %v, want %v", got, wantRoot)
@@ -317,10 +317,10 @@ func TestBuildVerbTreeHundredPresetCatalogNoneDropped(t *testing.T) {
 			t.Fatalf("preset %q dropped from the 100-preset tree", n)
 		}
 	}
-	// Usage-first ordering still holds at this size: Images leads, Configure trails last.
+	// Usage-first ordering still holds at this size: Configure leads, followed by Images.
 	kids := childKeys(tree, rootKey)
-	if kids[0] != "01_Images" || kids[len(kids)-1] != "99_ConfigurePresets" {
-		t.Fatalf("root children = %v, want 01_Images first and 99_ConfigurePresets last", kids)
+	if len(kids) < 2 || kids[0] != ConfigureItemKey || kids[1] != "01_Images" {
+		t.Fatalf("root children = %v, want 00_ConfigurePresets followed by 01_Images", kids)
 	}
 	// Every one of the 100 presets is reachable through a command under the root cascade.
 	for _, e := range tree {
@@ -363,7 +363,7 @@ func TestBuildVerbTreeDirectoryExtendedAndIcons(t *testing.T) {
 // TestBuildVerbTreeRootIsPureCascadeParent pins the REVERSED hotfix contract (regression ledger in
 // BUILDLOG_SHELL.md): the classic context-menu submenu only expands when the root owns no command,
 // so for every class the root carries label + MUIVerb + SubCommands (+Icon/Position) and NO
-// \command subkey, while the 99_ConfigurePresets leaf is the sole --settings entry point.
+// \command subkey, while the 00_ConfigurePresets leaf is the sole --settings entry point.
 func TestBuildVerbTreeRootIsPureCascadeParent(t *testing.T) {
 	const launcher = `C:\Program Files\GConverter\gconverter-launcher.exe`
 	const exe = `C:\Program Files\GConverter\gconverter.exe`

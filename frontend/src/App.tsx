@@ -11,7 +11,7 @@ import {
   XOctagon,
 } from 'lucide-react';
 import logoUrl from './assets/logo.png';
-import { api, errorMessage, events, mockMode, NO_BRIDGE_MESSAGE, pickConversionFiles, runtimeSurface } from './lib/wails';
+import { api, errorMessage, events, getActivePage, mockMode, NO_BRIDGE_MESSAGE, pickConversionFiles, runtimeSurface } from './lib/wails';
 import { useQueueStore } from './stores/queueStore';
 import { useDiagnosticsStore } from './stores/diagnosticsStore';
 import { useSettingsStore } from './stores/settingsStore';
@@ -117,6 +117,7 @@ export default function App(): JSX.Element {
   }, [replaceJobs, setPage, setBootError]);
 
   useEffect(() => {
+    let restoreInitialPage = true;
     const offs: (() => void)[] = [
       events.onJobsBatchUpdated(applyBatch),
       events.onQueueSummary(applySummary),
@@ -124,7 +125,10 @@ export default function App(): JSX.Element {
         applySummary({ ...useQueueStore.getState().summary, allSucceed: payload.allSucceed });
       }),
       events.onAutoExitCountdown(applyCountdown),
-      events.onAppNavigate((ev) => setPage(ev.window)),
+      events.onAppNavigate((ev) => {
+        restoreInitialPage = false;
+        setPage(ev.window);
+      }),
       events.onDiagnosticsEntry(addEntry),
       events.onSettingsChanged((dto) => {
         applyExternalSettings(dto);
@@ -134,7 +138,13 @@ export default function App(): JSX.Element {
         void ensureLocalesLoaded([language]);
       }),
     ];
+    void getActivePage()
+      .then((page) => {
+        if (restoreInitialPage && page !== null) setPage(page);
+      })
+      .catch((error: unknown) => console.warn(errorMessage(error)));
     return () => {
+      restoreInitialPage = false;
       for (const off of offs) {
         off();
       }

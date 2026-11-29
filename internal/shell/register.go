@@ -69,7 +69,7 @@ func (i *Installer) IsAdmin() bool { return processIsAdmin() }
 // NEVER written; it is read-only history for a migrated install). Every class root carries the
 // MUIVerb = "GConverter" label + SubCommands="" and owns NO root \command — the root is a pure
 // cascade parent (a classic verb with both a command and submenu children never expands, the
-// reverted hotfix, see the package doc); Settings opens through the 99_ConfigurePresets leaf.
+// reverted hotfix, see the package doc); Settings opens through the 00_ConfigurePresets leaf.
 // Register is delete-then-write, so pre-revert trees (stray root \command included) are fully
 // replaced.
 //

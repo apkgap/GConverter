@@ -25,11 +25,11 @@ import (
 //   - the menu tree lives under shell\GConverter with the GConverter label (MUIVerb +
 //     SubCommands=""), and the root is a PURE cascade parent: NO root \command subkey (the
 //     root-settings-command hotfix was REVERSED — a classic verb owning both a command and
-//     submenu children never expands its submenu; Settings lives in the 99_ConfigurePresets
+//     submenu children never expands its submenu; Settings lives in the 00_ConfigurePresets
 //     leaf carrying --settings),
 //   - the FULL preset tree is registered against the real registry — every fixture preset owns
 //     a leaf command (> the retired 16-node budget, which silently DELETED presets), with the
-//     usage-first numbering (Images 01 … Configure 99) and catalog folder cascades intact,
+//     settings first (00) followed by usage-first numbering (Images 01 onward) and catalog folder cascades intact,
 //   - a stray root \command planted by the pre-revert build is replaced cleanly by Register and
 //     removed by Unregister,
 //   - the app Path value lives under Software\GConverter only,
@@ -163,7 +163,7 @@ func TestRegistryStoreRealHKCU(t *testing.T) {
 	}
 	// The root-settings hotfix is REVERSED (classic-menu submenu regression, 2026-11-29): every
 	// class root must be a pure cascade parent — no root \command subkey, not even the planted
-	// pre-revert remnant. Settings is reachable ONLY through the 99_ConfigurePresets leaf.
+	// pre-revert remnant. Settings is reachable ONLY through the 00_ConfigurePresets leaf.
 	for _, cls := range []string{"*", "Directory", "Drive"} {
 		if _, err := registry.OpenKey(registry.CURRENT_USER, base+`\Classes\`+cls+`\shell\GConverter\command`, registry.READ); err == nil {
 			t.Fatalf(`class %s: root \command present after Register — hotfix reversal broken`, cls)
@@ -182,10 +182,10 @@ func TestRegistryStoreRealHKCU(t *testing.T) {
 	sk.Close()
 	sort.Strings(shellKids)
 	// Full-tree ordering in the REAL registry: category groups first (Images 01, single To Pdf
-	// collapsed at 04, single Extract leaf at 05), folder groups alphabetically, Configure last.
+	// collapsed at 04, single Extract leaf at 05), folder groups alphabetically, with Settings first.
 	wantKids := []string{
-		"01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
-		"06_Rotate left", "07_Scale 50%", "99_ConfigurePresets",
+		ConfigureItemKey, "01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
+		"06_Rotate left", "07_Scale 50%",
 	}
 	if strings.Join(shellKids, " | ") != strings.Join(wantKids, " | ") {
 		t.Fatalf("root children = %v, want %v", shellKids, wantKids)

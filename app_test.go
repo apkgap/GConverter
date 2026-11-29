@@ -213,6 +213,26 @@ func TestRegistryCheckDateLegacyFileTimeCompat(t *testing.T) {
 	}
 }
 
+func TestActivePageCanRecoverSettingsNavigation(t *testing.T) {
+	app := NewApp(defaultSettingsXML, localeFS, AppDeps{})
+	if got := app.GetActivePage(); got != domain.WindowMain {
+		t.Fatalf("before navigation, got page %q", got)
+	}
+	app.ShowWindow(domain.WindowSettings)
+	if got := app.GetActivePage(); got != domain.WindowSettings {
+		t.Fatalf("after startup Settings navigation, got page %q", got)
+	}
+	app.ShowWindow(domain.WindowMain)
+	app.ShowWindow(domain.WindowSettings)
+	if got := app.GetActivePage(); got != domain.WindowSettings {
+		t.Fatalf("after reopening Settings, got page %q", got)
+	}
+	app.CloseWindow(domain.WindowSettings)
+	if got := app.GetActivePage(); got != domain.WindowMain {
+		t.Fatalf("after closing Settings, got page %q", got)
+	}
+}
+
 func TestContextGuardBeforeStartup(t *testing.T) {
 	app := NewApp(defaultSettingsXML, localeFS, AppDeps{})
 	if app.isReady() {

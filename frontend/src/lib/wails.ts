@@ -9,7 +9,7 @@ import * as appBindings from '../../wailsjs/go/main/App';
 import * as runtimeBindings from '../../wailsjs/runtime/runtime';
 import type { ApiSurface, EventSurface, RuntimeSurface } from './api';
 import { mockApi, mockEvents, resetMockState } from './mock/bridge';
-import type { BatchProgressDTO, ConversionJobsTerminated, JobDTO, SettingsDTO } from '../types/domain';
+import type { BatchProgressDTO, ConversionJobsTerminated, JobDTO, SettingsDTO, WindowName } from '../types/domain';
 import {
   EventAppNavigate,
   EventAutoExitCountdown,
@@ -107,6 +107,11 @@ function normalizeJobsCompleted(raw: JobsCompletedWire): ConversionJobsTerminate
 // ---------------------------------------------------------------------------
 // API surface
 // ---------------------------------------------------------------------------
+
+export async function getActivePage(): Promise<WindowName | null> {
+  if (mockMode || !bridgeAvailable()) return null;
+  return appBindings.GetActivePage();
+}
 
 export async function pickConversionFiles(title: string): Promise<string[]> {
   requireBridge();

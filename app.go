@@ -109,7 +109,8 @@ type App struct {
 	upgrade *domain.UpgradeInfoDTO
 
 	// window/navigation bookkeeping (§ 4.1 idempotency + cascade close)
-	shown map[string]bool
+	shown      map[string]bool
+	activePage string
 
 	// sessionFolders remembers empty preset folders created this session. Empty folders are not
 	// serializable in the XML v4 schema — parity with legacy, where they also did not survive a

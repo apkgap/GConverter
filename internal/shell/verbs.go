@@ -8,7 +8,7 @@
 //     BOTH its own command AND submenu children does not expand its submenu on hover
 //     (production regression 2026-11-29: the root-settings-command "hotfix" made the
 //     flyout show nothing and was REVERSED). Settings is reachable through the
-//     99_ConfigurePresets leaf, which carries --settings.
+//     00_ConfigurePresets leaf, which carries --settings.
 //  2. Every child item under a cascading parent MUST live under .\shell\<OrderedKey>.
 //  3. Windows 11's NEW context menu only DISPLAYS the first 16 items of a static SubCommands
 //     cascade — it is a display clip, NOT a registration budget. The classic "show more options"
@@ -20,8 +20,8 @@
 //     BuildVerbTree now registers every preset again and NUMBERS each level so the most-used
 //     entries come first — Images at 01 (Webp/Png/Jpg/Gif/Avif at 01–05 inside it), then Video,
 //     Audio, the single To Pdf leaf, then the Extract/Other category groups and the catalog
-//     folder groups alphabetically, and Configure presets... last at 99. When the new menu
-//     clips, the survivors are the useful subset; the classic menu shows everything.
+//     folder groups alphabetically. Configure presets stays first at 00 so clipped menus
+//     still expose Settings.
 package shell
 
 import (
@@ -34,7 +34,7 @@ const MenuKeyName = "GConverter"
 const LegacyMenuKeyName = "FileConverter"
 const MenuTitle = "GConverter"
 const ConfigureItemLabel = "Configure presets..."
-const ConfigureItemKey = "99_ConfigurePresets"
+const ConfigureItemKey = "00_ConfigurePresets"
 
 var RootClasses = []string{"*", "Directory", "Drive"}
 
@@ -74,7 +74,7 @@ const (
 	MultiSelectModelValueName   = "MultiSelectModel"
 	MultiSelectModelPlayer      = "Player"
 	CommandFlagsValueName       = "CommandFlags"
-	ECF_SEPARATORBEFORE         = 0x20
+	ECF_SEPARATORAFTER          = 0x40
 	DefaultRegValue             = ""
 )
 
@@ -100,7 +100,7 @@ type menuNode struct {
 	keyHint    string
 	fullName   string // non-empty for preset leaves
 	isSettings bool
-	sepBefore  bool
+	sepAfter   bool
 	children   []*menuNode
 }
 
@@ -178,7 +178,7 @@ var categoryPriority = map[string][]string{
 
 // leadCategories head the root cascade in this fixed order (usage). Every other root entry —
 // Extract/Other category groups and the catalog folder groups — follows alphabetically; the
-// Configure presets... leaf is always last (99_ConfigurePresets).
+// Configure presets uses a fixed sort key independently of preset numbering.
 var leadCategories = []string{"Images", "Video", "Audio", "Documents"}
 
 func isLeadCategory(cat string) bool {
@@ -245,7 +245,7 @@ func lessLabel(a, b string) bool {
 // registration cap). Root-level presets are grouped by category with the most-used formats
 // numbered first; folder presets keep their verbatim catalog cascades (catalog order inside);
 // lead categories (Images/Video/Audio/Documents) occupy the first root slots, everything else
-// sorts alphabetically after them, Configure presets... closes the menu at 99.
+// sorts alphabetically after them. The settings leaf uses its own first-position key.
 func buildFullMenuTree(parsed []parsedPreset) *menuNode {
 	root := &menuNode{label: MenuTitle}
 
@@ -302,7 +302,7 @@ func buildFullMenuTree(parsed []parsedPreset) *menuNode {
 		label:      ConfigureItemLabel,
 		keyHint:    "ConfigurePresets",
 		isSettings: true,
-		sepBefore:  len(parsed) > 0,
+		sepAfter:   len(parsed) > 0,
 	})
 	return root
 }
@@ -310,7 +310,7 @@ func buildFullMenuTree(parsed []parsedPreset) *menuNode {
 // BuildVerbTree creates the static Explorer cascade for the requested class: the FULL preset
 // tree (every catalog preset, numbered usage-first per level — package doc rule 3). MUIVerb
 // labels the root, which stays a pure cascade parent — it owns NO \command (that would
-// kill submenu expansion, see the package doc); Settings opens via the 99_ConfigurePresets
+// kill submenu expansion, see the package doc); Settings opens via the 00_ConfigurePresets
 // leaf carrying --settings.
 func BuildVerbTree(class, launcherPath, exePath string, presetFullNames []string, displayIcons bool) []VerbEntry {
 	var out []VerbEntry
@@ -366,7 +366,7 @@ func BuildVerbTree(class, launcherPath, exePath string, presetFullNames []string
 
 	// NO root \command entry (deliberately): the root must stay a pure cascade parent or
 	// classic menus refuse to expand the submenu on hover (reverted hotfix, package doc §1).
-	// Settings is the 99_ConfigurePresets leaf emitted below.
+	// Settings is the 00_ConfigurePresets leaf emitted below.
 
 	var emitChildren func(parentKey string, children []*menuNode)
 	emitChildren = func(parentKey string, children []*menuNode) {
@@ -394,12 +394,12 @@ func BuildVerbTree(class, launcherPath, exePath string, presetFullNames []string
 
 			// Leaf command verb
 			out = append(out, VerbEntry{Key: itemKey, Name: MUIVerbValueName, Value: ch.label})
-			if ch.sepBefore {
+			if ch.sepAfter {
 				out = append(out, VerbEntry{
 					Key:     itemKey,
 					Name:    CommandFlagsValueName,
 					IsDWORD: true,
-					DWORD:   ECF_SEPARATORBEFORE,
+					DWORD:   ECF_SEPARATORAFTER,
 				})
 			}
 			if ch.isSettings {

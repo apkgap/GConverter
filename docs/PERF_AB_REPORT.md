@@ -157,6 +157,23 @@ Per-run spread ≤0.9% (e.g. original 54.7/54.2 s; ours-pool28 20.2/20.3 s).
   `onConversionFailed → deleteOutputs` path removes partials; already-completed members keep their
   outputs. Progress: per-chunk `setProgress` deltas; the engine's 80 ms batcher keeps UI emission
   ≤12.5 Hz unchanged (nobody debounces twice).
+* **Batch progress model (B3 follow-up, 2026-11-29):** the per-chunk deltas above left the old
+  cliff — every item sat at the 10 % staging floor while the shared process ran, then flipped at
+  chunk end. Measured against the bundled ffmpeg 8.0.1 with the exact batch command, the
+  `-progress pipe:1` stream carries NO per-file signal for stills (blocks report
+  `frame=0/total_size=0/out_time=N/A` for the whole run — counters track output #0 only, and
+  still-image encoders emit their single packet at flush; the WEBP/AVIF muxers write every chunk
+  output within ~100 ms of exit). So `internal/converter/ffmpeg_progress.go` adds
+  `batchProgressMapper`: each unfinished item shows
+  `v = max(prev, 0.10 + max(ramp, step) × (0.99 − 0.10))` where
+  `ramp = (done + gt·chunk)/total`, `gt = Δt/(Δt + max(chunk·τ, 0.35 s))` (hyperbolic → strictly
+  rising, never 1) and `step = (done + k + min(0.9, Δt_last/τ))/total` with k = chunk outputs
+  already verified non-empty + size-stable (`native_batch.go` poller, 80 ms =
+  `domain.BatchFlushInterval`); τ is a per-file EMA learned from real chunk durations (seeded
+  0.15 s WebP / 5 s AVIF). Monotonic per item, < 100 % until the engine's verified terminal
+  transition, cancel freezes items at their last floor — **reporting only: ffmpeg arguments,
+  output bytes and verdicts untouched** (golden args tests unchanged; a 3-file real-ffmpeg smoke
+  asserts intermediate values > 0 and < 100 during the run).
 * `internal/engine/batch_fan.go` — pump grouping: head job batchable ⇒ collect up to
   `min(BatchMaxFiles, ceil(ready/freeSlots))` same-key ready jobs (the balance rule — a greedy
   full-cap group on a 2-lane pool starved lane #2 and measured 0.81× vs the classic path; balanced

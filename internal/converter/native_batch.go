@@ -13,10 +13,11 @@ package converter
 
 import (
 	"context"
-	"image/png"
 	"fmt"
 	"image"
+	"image/png"
 	"os"
+	"time"
 
 	"github.com/apkgap/gconverter/internal/domain"
 	_ "golang.org/x/image/webp" // registers webp in image.DecodeConfig for the verify step
@@ -111,7 +112,7 @@ func (c *imageConverter) ConvertBatch(ctx context.Context, items []BatchItem,
 			report(it, derr)
 			continue
 		}
-		c.reg.setProgress(it.Job.ID, 0.10)
+		c.reg.setProgress(it.Job.ID, batchProgressFloor)
 		out, owned := c.applyGeometryTracked(it.Job.Preset, img, false)
 		tmpPNG := c.reg.uniquePath(joinTemp(trimPathToName(it.OutputPath) + ".intermediate.png"))
 		// BestSpeed staging — identical-pixel guarantee as the single path (writePNGLevel doc).
@@ -141,6 +142,11 @@ func (c *imageConverter) ConvertBatch(ctx context.Context, items []BatchItem,
 
 	total := len(staged)
 	done := 0
+	// B3: shared in-flight progress for every unfinished item while the chunk processes run
+	// (mapping model + rationale in ffmpeg_progress.go). Reporting-only: the ffmpeg arguments
+	// and the per-item verdicts below are untouched, so output parity and cancel semantics
+	// stay byte-exact.
+	mapper := newBatchProgressMapper(total, batchTauSeed(c.outputType == domain.OutputAvif))
 	for _, chunk := range chunks {
 		// Map the chunk back to its staged items (chunk pairs keep unique In paths).
 		index := make(map[string]int, len(chunk))
@@ -169,11 +175,30 @@ func (c *imageConverter) ConvertBatch(ctx context.Context, items []BatchItem,
 			logf(c.reg.Logger(), "unbalanced quote while tokenizing ffmpeg batch arguments: %v", argvErr)
 		}
 		logf(c.reg.Logger(), "Execute command: %s %s. (batch of %d files)", ffmpegPath, arguments, len(chunk))
-		runErr := RunHidden(ctx, ffmpegPath, argv, func(stream, line string) {
-			if stream == "stderr" {
-				logf(c.reg.Logger(), "ffmpeg output: %s", line)
-			}
-		})
+		// Poll the chunk outputs on the engine's 80 ms flush cadence and glide every
+		// unfinished item between the staging floor and the chunk-end share. The poller owns
+		// the mapper between its start (here) and its synchronous stop (right after the run).
+		chunkOuts := make([]string, len(chunkItems))
+		targetIDs := make([]string, len(byPair[done:]))
+		for i, s := range chunkItems {
+			chunkOuts[i] = s.item.OutputPath
+		}
+		for i, s := range byPair[done:] {
+			targetIDs[i] = s.item.Job.ID
+		}
+		mapper.startChunk(len(chunkItems), time.Now())
+		base := mapper.value(time.Now())
+		for _, id := range targetIDs {
+			c.reg.setProgress(id, base)
+		}
+		runErr := func() error {
+			defer c.watchBatchChunk(ctx, mapper, chunkOuts, targetIDs)()
+			return RunHidden(ctx, ffmpegPath, argv, func(stream, line string) {
+				if stream == "stderr" {
+					logf(c.reg.Logger(), "ffmpeg output: %s", line)
+				}
+			})
+		}()
 		_ = runErr // per-file verdicts come from output verification below
 
 		killed := ctx.Err() != nil
@@ -194,13 +219,103 @@ func (c *imageConverter) ConvertBatch(ctx context.Context, items []BatchItem,
 				report(s.item, ferr)
 			}
 		}
-		// Per-chunk progress delta for the items still in flight (UI batching ≤12.5 Hz is
-		// the engine's own flush cadence — nothing debounces twice here).
-		for _, rest := range byPair[done:] {
-			c.reg.setProgress(rest.item.Job.ID, float64(done)/float64(total)*0.9)
+		// Per-chunk floor for the items still in flight (later chunks): the mapper folds the
+		// exact (done/total) share in, monotonic and still < 1. On a killed/aborted chunk no
+		// floor is pushed — canceled items keep their last emitted value (and the engine has
+		// already moved them out of InProgress, so the snapshot is invisible anyway).
+		if !killed && !c.isAbortedAll() {
+			v := mapper.finishChunk(len(chunkItems), time.Now())
+			for _, rest := range byPair[done:] {
+				c.reg.setProgress(rest.item.Job.ID, v)
+			}
+		} else {
+			mapper.finishChunk(len(chunkItems), time.Now()) // keep internal accounting, no emit
 		}
 	}
 	return nil
+}
+
+// watchBatchChunk starts the chunk poller: every domain.BatchFlushInterval (80 ms — the
+// engine's own emission cadence, so nothing debounces twice) it counts newly finished
+// outputs (non-empty + size stable + batchOutputVerified, the same gate as the final
+// verdict) and writes the mapper's shared value to every unfinished item. It returns the
+// stop function, which JOINS the goroutine: the caller must run it before touching the
+// mapper again (single-owner contract, ffmpeg_progress.go). When ctx is canceled the
+// poller exits silently — canceled items keep their last floor, unchanged from before.
+func (c *imageConverter) watchBatchChunk(ctx context.Context, mapper *batchProgressMapper,
+	chunkOutputs []string, targetJobIDs []string) func() {
+	stop := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		obs := newBatchOutputObserver(chunkOutputs, c.outputType)
+		tick := time.NewTicker(domain.BatchFlushInterval)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ctx.Done():
+				return // cancel: freeze every unfinished item at its last emitted floor
+			case t := <-tick.C:
+				for i, n := 0, obs.poll(); i < n; i++ {
+					mapper.noteCompletion(t)
+				}
+				v := mapper.value(t)
+				for _, id := range targetJobIDs {
+					c.reg.setProgress(id, v)
+				}
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		<-stopped
+	}
+}
+
+// batchOutputObserver watches the chunk outputs while the shared process runs and counts
+// files that look finished: non-empty, size UNCHANGED between two consecutive polls (the
+// still-image muxers write in one burst, so stability across a tick means the data landed)
+// and accepted by the existing batchOutputVerified gate. Purely a progress signal — a
+// false positive would only lift the in-flight floor slightly; the final verdict always
+// re-verifies after the process exits, unchanged.
+type batchOutputObserver struct {
+	pending map[string]int64
+	verify  func(string) bool
+}
+
+func newBatchOutputObserver(outputs []string, ot domain.OutputType) *batchOutputObserver {
+	pending := make(map[string]int64, len(outputs))
+	for _, o := range outputs {
+		pending[o] = -1 // first observation only records the size
+	}
+	return &batchOutputObserver{pending: pending,
+		verify: func(path string) bool { return batchOutputVerified(path, ot) }}
+}
+
+// poll returns how many outputs newly qualified as finished since the previous call
+// (each counted exactly once; qualifying paths leave the pending set).
+func (o *batchOutputObserver) poll() int {
+	newly := 0
+	for path, prev := range o.pending {
+		st, err := os.Stat(path)
+		if err != nil {
+			continue // not created yet (or transient sharing error): retry next tick
+		}
+		size := st.Size()
+		if size == 0 {
+			o.pending[path] = 0
+			continue
+		}
+		if prev == size && o.verify(path) {
+			delete(o.pending, path)
+			newly++
+			continue
+		}
+		o.pending[path] = size
+	}
+	return newly
 }
 
 // isAbortedAll reports the instance abort flag without a live child context (batch path).

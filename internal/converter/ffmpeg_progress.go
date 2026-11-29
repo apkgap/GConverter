@@ -1,10 +1,12 @@
 package converter
 
 import (
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // durationRegex and progressRegex are TRANSCRIBED VERBATIM from
@@ -188,4 +190,190 @@ func splitClock(v string) (h, m, s, frac int, ok bool) {
 		}
 	}
 	return h, m, s, frac, true
+}
+
+// ---- B3: batch-fan progress mapping -------------------------------------------------------
+//
+// A batch chunk offers NO usable realtime per-file signal to the classic stream parser:
+// measured against the bundled ffmpeg 8.0.1 with the exact golden batch command (N inputs,
+// N still-image outputs, explicit -map), the -progress pipe:1 blocks report frame=0 /
+// total_size=0 / out_time=N/A for the WHOLE run (they track only output #0's counters, and
+// a still-image encoder emits its single packet at flush), and the WEBP/AVIF muxers write
+// every chunk output within a ~100 ms window right before the process exits. Parsing
+// time=/size= against durationRegex — what the per-file video path (docs/01 §3.4) relies on
+// — therefore carries nothing per-file here, and no flag would change that without altering
+// the batch arguments (byte-parity of the OUTPUTS pipeline is a hard B1 gate).
+//
+// batchProgressMapper interpolates instead, for the shared value shown to EVERY unfinished
+// item of the batch (N items, k chunk outputs verified, chunk of size c, done finalized):
+//
+//	ramp  φ_r = (done + gt·c) / total,  gt = Δt_chunk / (Δt_chunk + E),  E = max(c·τ, 0.35 s)
+//	step  φ_s = (done + k + min(0.9, Δt_last / τ)) / total
+//	value v   = max(prev, lo + max(φ_r, φ_s)·(hi − lo))
+//
+// done = items finalized in earlier chunks, total = staged items, lo = 0.10 (the staging
+// floor ConvertBatch already reports), hi = 0.99. gt < 1 strictly and φ < 1 while anything
+// is in flight, so an unfinished batch NEVER reads 100%: the final jump to exactly 1.0
+// stays owned by the engine's terminal transition (onConversionSucceed). The hyperbolic gt
+// is strictly increasing in time and the max-against-previous clamp makes every emitted
+// value monotonic per item. τ (seconds per file) is an EMA learned from real chunk
+// durations, seeded per output codec, so the glide adapts after the first chunk.
+//
+// k comes from the poller in native_batch.go observing chunk outputs (non-empty + size
+// stable across two polls + batchOutputVerified — the SAME gate as the terminal check), so
+// early flushes and multi-chunk runs lift the remaining items' floor as events happen.
+//
+// Ownership contract: the mapper is driven by ONE goroutine between startChunk and
+// finishChunk (the chunk poller; the caller joins it before touching it again), so it needs
+// no internal lock — the same discipline R2 established for ffmpegOutputParser, race-gate
+// green.
+
+const (
+	// batchProgressFloor is where staged items sit while the shared process runs; it equals
+	// the value ConvertBatch reports after staging (0.10) so the two stages join seamlessly.
+	batchProgressFloor = 0.10
+	// batchProgressCeil caps every in-flight value: strictly below 1 so nothing reads as
+	// complete until the engine's verified terminal transition.
+	batchProgressCeil = 0.99
+	// batchProgressMinChunkSeconds floors the ramp expectation for a tiny chunk, so even a
+	// sub-second chunk keeps visible 80 ms ticks instead of an instant plateau.
+	batchProgressMinChunkSeconds = 0.35
+)
+
+// batchTauSeed is the per-file seconds estimate before the first chunk teaches the truth:
+// libwebp stills encode in tens–hundreds of ms, libaom AVIF stills in seconds.
+func batchTauSeed(avif bool) float64 {
+	if avif {
+		return 5.0
+	}
+	return 0.15
+}
+
+type batchProgressMapper struct {
+	total  int
+	lo, hi float64
+
+	// learned pace
+	tau     float64
+	learned bool
+
+	// current chunk (zeroed between chunks)
+	chunk   int
+	chunkGo time.Time
+	k       int       // chunk outputs verified stable inside the current chunk
+	lastEvt time.Time // last chunk start or completion event
+
+	done int     // items finalized in previous chunks
+	last float64 // last emitted value (monotonic clamp)
+}
+
+func newBatchProgressMapper(total int, tauSeed float64) *batchProgressMapper {
+	if total < 1 {
+		total = 1
+	}
+	if tauSeed <= 0 {
+		tauSeed = batchTauSeed(false)
+	}
+	return &batchProgressMapper{total: total, lo: batchProgressFloor, hi: batchProgressCeil, tau: tauSeed}
+}
+
+// startChunk begins the in-process phase of one chunk of n items at time now.
+func (m *batchProgressMapper) startChunk(n int, now time.Time) {
+	m.chunk = n
+	m.chunkGo = now
+	m.lastEvt = now
+	m.k = 0
+}
+
+// noteCompletion records one chunk output observed verified + size-stable during the run.
+// Each event lifts the step floor by one item share (the in-flight creep f resets to 0,
+// which is why 0.9 < 1 caps keep the transition non-decreasing).
+func (m *batchProgressMapper) noteCompletion(now time.Time) {
+	m.k++
+	if iv := now.Sub(m.lastEvt).Seconds(); iv > 0 && m.k > 1 {
+		m.emaTau(iv)
+	}
+	m.lastEvt = now
+}
+
+// value returns the current shared progress for every unfinished item: monotonic (never
+// below a previously returned value) and strictly below 1 while any item is unfinished.
+func (m *batchProgressMapper) value(now time.Time) float64 {
+	phi := m.phi(now)
+	v := m.lo + phi*(m.hi-m.lo)
+	if v < m.last {
+		v = m.last
+	}
+	m.last = v
+	return v
+}
+
+// finishChunk finalizes n items of the current chunk (whatever their verdict — same
+// accounting as the classic per-chunk delta), learns the per-file pace from the real chunk
+// duration and returns the new floor. Because gt < 1 always held during the run, the
+// chunk-end lift to (done+n)/total is strictly positive for every normal chunk.
+func (m *batchProgressMapper) finishChunk(n int, now time.Time) float64 {
+	if dur := now.Sub(m.chunkGo).Seconds(); n > 0 && dur > 0 {
+		m.emaTau(dur / float64(n))
+	}
+	if n > m.chunk {
+		n = m.chunk
+	}
+	m.done += n
+	m.chunk = 0
+	m.k = 0
+	return m.value(now)
+}
+
+// phi composes the ramp and step models into a fraction of finished work in [0, 1).
+func (m *batchProgressMapper) phi(now time.Time) float64 {
+	if m.total <= 0 {
+		return 0
+	}
+	ramp := float64(m.done)
+	step := float64(m.done + m.k)
+	if m.chunk > 0 {
+		// Time glide over the whole chunk — never reaches chunk/total (gt < 1 strictly).
+		et := now.Sub(m.chunkGo).Seconds()
+		if et < 0 {
+			et = 0
+		}
+		e := math.Max(float64(m.chunk)*m.tau, batchProgressMinChunkSeconds)
+		gt := et / (et + e)
+		ramp += gt * float64(m.chunk)
+		// Per-file step floor: the in-flight file creeps to 90% of its slot, then the next
+		// observed completion lifts the whole remaining floor by the leftover 10%.
+		dt := now.Sub(m.lastEvt).Seconds()
+		if dt < 0 {
+			dt = 0
+		}
+		f := math.Min(0.9, dt/m.tau)
+		if m.done+m.k < m.total {
+			step += f
+		}
+	}
+	phi := math.Max(ramp, step) / float64(m.total)
+	if phi >= 1 {
+		return 0.9999999 // an unfinished batch must never read 100%
+	}
+	if phi < 0 {
+		return 0
+	}
+	return phi
+}
+
+// emaTau folds one observed per-file duration into the pace estimate (clamped to sane
+// bounds so one pathological chunk cannot freeze the bar for the whole batch).
+func (m *batchProgressMapper) emaTau(perFile float64) {
+	if perFile < 0.05 {
+		perFile = 0.05
+	} else if perFile > 15 {
+		perFile = 15
+	}
+	if !m.learned {
+		m.tau = perFile
+		m.learned = true
+		return
+	}
+	m.tau += 0.5 * (perFile - m.tau)
 }

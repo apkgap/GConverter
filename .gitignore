@@ -22,3 +22,6 @@ Thumbs.db
 build/middleware/
 *~
 *.zip
+
+# release staging
+GConverter-2.2-win64/

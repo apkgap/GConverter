@@ -219,6 +219,18 @@ func (e *Engine) runJob(job *domain.Job) {
 		return conv.Convert(ctx, job)
 	}()
 
+	e.finalizeConvertedJob(job, convErr)
+	e.flushNow()
+	e.wakePump()
+}
+
+// finalizeConvertedJob is the shared post-Convert tail of ExecuteConversionJob
+// (ConversionService.cs:159-181 + ConversionJob.cs:343-368): merge the final converter
+// snapshot, decide canceled/failed/done with the legacy messages, run the §5.4 side effects
+// and the terminal audit, and drop the engine bookkeeping. Both the single-file path
+// (runJob) and the batch-fan group (runBatchGroup) land here, so cancel/cleanup/timestamp
+// semantics stay identical on every execution shape (B1 regression contract).
+func (e *Engine) finalizeConvertedJob(job *domain.Job, convErr error) {
 	// Merge the final converter snapshot (progress + slot) before deciding.
 	e.syncProgress()
 
@@ -263,8 +275,6 @@ func (e *Engine) runJob(job *domain.Job) {
 	e.deleteLiveSlotLocked(job.ID)
 	e.mu.Unlock()
 	e.opts.Converters.ClearProgress(job.ID)
-	e.flushNow()
-	e.wakePump()
 }
 
 // onConversionFailed deletes every existing output slot (docs/01 §5.4) with the legacy per-file

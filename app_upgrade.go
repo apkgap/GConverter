@@ -16,9 +16,23 @@ import (
 	"strings"
 	"time"
 
+	"github.com/apkgap/gconverter/internal/config"
 	"github.com/apkgap/gconverter/internal/domain"
 	"github.com/apkgap/gconverter/internal/ipc"
 )
+
+// parseRegistryCheckDate reads the Registry.xml LastUpdateCheckDate value the way the legacy
+// does (Registry.cs:56-63 stores DateTime.Now.ToFileTime() TEXT and GetValue<long> crashes on
+// anything else). Builds up to the GConverter rebrand mistakenly wrote RFC3339 here — which
+// made the installed original File Converter fail with a modal "Can't convert registry value"
+// error on every upgrade-gated start (A/B harness finding, docs/PERF_AB_REPORT.md). The writer
+// is back to the legacy FILETIME format; the reader stays tolerant of the old bad values.
+func parseRegistryCheckDate(value string) (time.Time, error) {
+	if t, err := config.ParseFileTime(value); err == nil {
+		return t, nil
+	}
+	return time.Parse(time.RFC3339, value)
+}
 
 // upgradeFeedBaseURL is the RELEASE manifest root (UpgradeService.cs:20-24 — the integration
 // branch only applied to DEBUG builds). Best-effort by contract: network failures are logged as
@@ -51,7 +65,7 @@ func (a *App) checkForUpgradeOnce() *domain.UpgradeInfoDTO {
 	ctx := a.contextOrBackground()
 	if a.deps.Store != nil {
 		if last, err := a.deps.Store.RegistryValue(ctx, domain.RegistryKeyLastUpdateCheckDate); err == nil && last != "" {
-			if t, perr := time.Parse(time.RFC3339, last); perr == nil && time.Since(t) < 24*time.Hour {
+			if t, perr := parseRegistryCheckDate(last); perr == nil && time.Since(t) < 24*time.Hour {
 				return cached // day gate; cached finding (nil = none known)
 			}
 		}
@@ -66,7 +80,7 @@ func (a *App) checkForUpgradeOnce() *domain.UpgradeInfoDTO {
 	}
 	if a.deps.Store != nil {
 		if serr := a.deps.Store.SetRegistryValue(ctx, domain.RegistryKeyLastUpdateCheckDate,
-			time.Now().UTC().Format(time.RFC3339)); serr != nil && a.log != nil {
+			config.FormatFileTime(time.Now())); serr != nil && a.log != nil {
 			a.log.Log("Failed to store LastUpdateCheckDate: %v.", serr)
 		}
 	}

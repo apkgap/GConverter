@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/apkgap/gconverter/internal/config"
 	"github.com/apkgap/gconverter/internal/domain"
 	"github.com/apkgap/gconverter/internal/ipc"
 )
@@ -184,6 +185,33 @@ func readI18nDir() ([]string, error) {
 }
 
 func fsDistStat() (fs.FileInfo, error) { return fs.Stat(assets, "frontend/dist") }
+
+func TestRegistryCheckDateLegacyFileTimeCompat(t *testing.T) {
+	// The A/B harness finding (docs/PERF_AB_REPORT.md): this app's pre-fix builds wrote
+	// LastUpdateCheckDate as RFC3339 into the SHARED %LOCALAPPDATA%\FileConverter\Registry.xml,
+	// and the installed ORIGINAL app crashes on that value with a modal
+	// "Can't convert registry value: Input string was not in a correct format." dialog that
+	// blocks all its conversions. The fix: write the legacy FILETIME integer text, read both.
+	now := time.Date(2026, 11, 28, 13, 32, 32, 0, time.UTC)
+	ft := config.FormatFileTime(now)
+	if strings.Trim(ft, "0123456789") != "" {
+		t.Fatalf("writer must emit plain integer FILETIME text, got %q", ft)
+	}
+	rt, err := parseRegistryCheckDate(ft)
+	if err != nil {
+		t.Fatalf("FILETIME text must parse: %v", err)
+	}
+	if !rt.UTC().Truncate(time.Second).Equal(now) {
+		t.Fatalf("roundtrip drifted: %v vs %v", rt.UTC(), now)
+	}
+	// Tolerance for the values the buggy builds already left on user machines.
+	if _, err := parseRegistryCheckDate("2026-11-28T13:32:32Z"); err != nil {
+		t.Fatalf("legacy-bad RFC3339 value must still parse for the day gate: %v", err)
+	}
+	if _, err := parseRegistryCheckDate("not-a-date"); err == nil {
+		t.Fatal("garbage must be rejected")
+	}
+}
 
 func TestContextGuardBeforeStartup(t *testing.T) {
 	app := NewApp(defaultSettingsXML, localeFS, AppDeps{})

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -472,6 +473,67 @@ func TestPoolBoundAndDynamicEnqueue(t *testing.T) {
 		if j.ID == late.ID && j.State != domain.StateDone {
 			t.Errorf("late job never ran: %+v", j)
 		}
+	}
+}
+
+func TestPoolResolvedAtStartNotNew(t *testing.T) {
+	// Regression found by the A/B benchmark harness (docs/PERF_AB_REPORT.md): production wiring
+	// builds the engine in main.go BEFORE OnStartup loads the settings document, so resolving
+	// the pool in New read an unloaded snapshot and silently shipped max(1, NumCPU/2) regardless
+	// of the user's MaximumNumberOfSimultaneousConversions. The pool must be resolved when the
+	// drain starts (the point legacy read it at: ConversionService ctor after SettingsService.Load).
+	dir := t.TempDir()
+	var inputs []string
+	for i := 0; i < 6; i++ {
+		p := filepath.Join(dir, fmt.Sprintf("p%d.wav", i))
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		inputs = append(inputs, p)
+	}
+	if runtime.NumCPU()/2 <= 1 {
+		t.Skip("machine too small to distinguish pool=1 from the NumCPU/2 fallback")
+	}
+	st := domain.DefaultSettingsDocument()
+	st.MaximumNumberOfSimultaneousConversions = 1 // the ONLY pool read allowed: settings, not cores
+	pr := preset(domain.OutputMp3, domain.PostActionNone, "wav")
+	pr.SplitFullName()
+	pr.LowercaseInputTypes()
+	st.Presets = []*domain.Preset{pr}
+
+	var mu sync.Mutex
+	held := (*domain.Settings)(nil) // what main.go's engine.New sees: settings not loaded yet
+	src := &fakeSource{byExt: map[string]*behavior{}, byOT: map[domain.OutputType]*behavior{},
+		store: map[string]converter.ProgressRecord{}}
+	gate := make(chan struct{})
+	src.defaultB = &behavior{name: "ffmpeg", outputFile: true, contents: []byte("o"), block: gate}
+	e := New(Options{
+		Settings:   func() *domain.Settings { mu.Lock(); defer mu.Unlock(); return held },
+		Template:   &fakeTemplate{},
+		Converters: src,
+		Emitter:    &recorder{},
+		Clock:      fixedClock{},
+	})
+
+	mu.Lock()
+	held = st // OnStartup finished loading
+	mu.Unlock()
+	if _, err := e.EnqueueBatch(context.Background(), domain.EnqueueBatchRequest{
+		PresetName: pr.FullName, FilePaths: inputs}); err != nil {
+		t.Fatal(err)
+	}
+	e.Start(context.Background())
+	if !waitFor(func() bool { return e.Summary().Running == 1 }, 3*time.Second) {
+		t.Fatalf("first job never started: %+v", e.Summary())
+	}
+	time.Sleep(400 * time.Millisecond)
+	if s := e.Summary(); s.Running != 1 || s.Queued != 5 {
+		t.Fatalf("pool ignored the settings value (running=%d queued=%d, want 1/5 — NumCPU/2=%d shipped instead)",
+			s.Running, s.Queued, runtime.NumCPU()/2)
+	}
+	close(gate)
+	if !waitFor(func() bool { return e.Summary().Done == 6 }, 5*time.Second) {
+		t.Fatalf("drain stuck: %+v", e.Summary())
 	}
 }
 

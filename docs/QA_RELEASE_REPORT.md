@@ -755,3 +755,87 @@ binaries are functionally the race-proven build plus this addendum's identity/se
 5. Leftover `file-converter-input-list*.txt` / `Diagnostics*` artefacts from the old-named runs in
    `%TEMP%` / `%LOCALAPPDATA%\FileConverter` are historical data, intentionally not swept (the new
    sweeper matches only `gconverter-input-list*`; settings folder is the shared v4 contract).
+
+
+---
+
+## Perf addendum: A/B vs the ORIGINAL + B1/B2 speed-ups (2026-11-29)
+
+**This section supersedes § 7 G4 pool labelling and § 12/A3/R5 artifact rows for
+`gconverter.exe`.** Full methodology, raw tables and honesty notes:
+**`docs/PERF_AB_REPORT.md`** · harness `tests/perf/` (FC_AB=1-gated) · runner `scripts/ab-bench.ps1`.
+
+### P1. Two latent defects found by the real-A/B harness (fixed + regression-tested)
+
+- **C-1 (P1 compat):** `app_upgrade.go` wrote `LastUpdateCheckDate` into the SHARED
+  `%LOCALAPPDATA%\FileConverter\Registry.xml` as RFC3339; the installed original app reads it with
+  `Registry.GetValue<long>`, throws, and its `Debug.LogError` modal dialog blocked every conversion.
+  Fix: write the legacy .NET FILETIME integer text (`config.FormatFileTime`), tolerant read
+  (FILETIME first, RFC3339 fallback for values already written). Test: `TestRegistryCheckDateLegacyFileTimeCompat`.
+- **C-2 (pool honoring):** the engine computed the pool in `New()` BEFORE `OnStartup()` loaded
+  settings, so `MaximumNumberOfSimultaneousConversions` was silently ignored in the shipped exe —
+  every historical "pool=2" label in this report (§ 7) actually measured **pool≈14 (NumCPU/2)**.
+  Fix: pool resolves in `Start()` (legacy ctor-after-Load parity). Test: `TestPoolResolvedAtStartNotNew`
+  (fails pre-fix: 6/6 jobs ran with setting pool=1; passes post-fix).
+
+### P2. B1 batch-fan (WebP/AVIF): one ffmpeg per ≤25-file chunk
+
+New optional interface `converter.BatchConverter` (`internal/converter/batch.go`, `native_batch.go`) +
+engine grouping (`internal/engine/batch_fan.go`): slot accounting = one live group per pool slot,
+group size balanced across free slots (measured: greedy full-cap groups starved lane #2 at pool=2,
+0.81× — balancing fixed it), chunked ≤25 files / <7000 chars, explicit `-map i:v` per output,
+per-file completion = output exists + decodes, per-file fallback to the exact single command,
+cancel kills the shared process and routes through the existing
+`onConversionFailed → deleteOutputs` path. Kill switches: `GCONVERTER_NO_BATCH_FAN=1`,
+`GCONVERTER_BATCH_MAX_FILES=N` (also `Options.BatchFanDisabled` / `BatchMaxFiles`). `internal/domain`
+untouched. Tests: golden 3-file command + argv round-trip, chunk limits (25/7000/order),
+batch-key rules, real-ffmpeg corrupt-input isolation + cancel semantics + no-intermediate-leak
+(`batch_test.go`, `batch_smoke_test.go`), engine grouping/slots/cancel/error/kill-switch tests
+(`batch_fan_test.go`).
+
+### P3. B2 pipeline tuning
+
+- `sync.Pool` RGBA scratch for ALL geometry primitives (`applyGeometryTracked` ownership chain;
+  every primitive overwrites every pixel, foreign images never adopted — `TestApplyGeometryTrackedPoolOwnership`).
+- `debug.SetGCPercent(400)` while ≥100 jobs are pending, reverted at drain (`gc_boost.go`,
+  `TestGCBoostOnLargeBatch/SmallQueueUnchanged`).
+- **Profile finding:** the ffmpeg-staging intermediate PNG was written at `png.BestCompression`
+  (hundreds of ms CPU/frame, invisible file). Now `png.BestSpeed` via `writePNGLevel`; user-visible
+  `To Png` keeps `BestCompression`. **Byte-identity proof:** same 24-file dataset encoded via
+  batch path, classic path and the pre-session exe — all 24 WebP SHA-256 sets identical.
+
+### P4. Gates on the FINAL build
+
+```text
+CGO_ENABLED=0: go build ./... RC=0 · go vet ./... RC=0 · go test -count=1 ./... RC=0 (15 pkgs)
+-race (CGO=1 + w64devkit gcc 16.2.0, per-command PATH): -race -count=2 ./internal/engine/
+  ./internal/converter/ ./ → all ok, 0 WARNING: DATA RACE
+FC_QA_STRESS=1 go test -timeout=40m ./tests/stress/ (final exe 9a8ba822…):
+  2A To Webp 550/550 @ 42.2 s = 13.0 img/s (true pool=2, batch ON), integrity 100% (dims+RIFF+ts)
+  2A Scale25 550/550 @ 12.1 s = 45.4 · Rotate 550/550 @ 26.1 s = 21.0 · 2B storm 550/550 collisions=0
+  2C cancel: done=400 running=100 (batch groups, pool 8) → all ffmpeg children dead 443 ms,
+     zero partial outputs, drain announced same tick · 2D _TEMP+archive 50/50 clean
+  G6 context-menu: ENV-BLOCKED (user's live shell\GConverter trees exist; the test refuses a
+     dirty baseline by design) — lifecycle proven unchanged in § R6; not a code regression.
+user Settings.user.xml SHA F8AA052D…E0DE0B7 identical before/after every original-side run (asserted).
+legacy ../FileConverter/ still read-only-untouched; no commits made.
+```
+
+### P5. Final artifacts (supersede R5 for gconverter.exe)
+
+| Artifact | Size | SHA-256 |
+|---|---|---|
+| build/bin/gconverter.exe | **13,739,008 B (13.11 MB)** | `9a8ba8224c91822ab27a2dabdc720c1790c118c16f0e5483f8583fbf442f2257` |
+| build/bin/gconverter-launcher.exe | 3,293,184 B (3.14 MB) | `3226c60e7e2e9627ff8341c9a66cb2855e3270ed2e0def394352ea61a029a412` (unchanged) |
+| build/ab-pre/gconverter.exe (pre-session baseline kept for A/B) | 13,649,920 B | `9ef16a419f7cadc5…` (see results JSON) |
+
+### P6. Headline A/B numbers (550 files, median of 2, idle machine, byte-identical ffmpeg)
+
+| Workload | ORIGINAL (pool=2) | GConverter pre-session | GConverter final (pool=2) | GConverter final (pool=28) |
+|---|---|---|---|---|
+| To Webp img/s | 10.15 | 20.1 (implicit pool 14) / 3.91 at true 2 | **16.92 (1.67× equal-pool win)** | 49.1 (4.8×); nobatch 46.7 @ 1.5 GB |
+| Scale 25%→Jpg img/s | 13.18 | ~45 (ambient) | **103.7 (7.9×, less RAM)** | 283 (21.5×) |
+
+Honest losses remaining: absolute RAM (412 MB original vs 1.28–2.1 GB ours incl. webview on webp;
+batch-fan at pool=28 peaks 8.9 GB — use batch-off or `GCONVERTER_BATCH_MAX_FILES=12` → 4.8 GB at
+52.1 img/s), and the declared xcf/RAW/heic/svg codec gap.

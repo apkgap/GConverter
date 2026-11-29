@@ -43,6 +43,17 @@ type Options struct {
 	ArchiveFolderName func() string
 	// Clock may be nil (real time).
 	Clock domain.Clock
+	// BatchFanDisabled turns the B1 batch fan off entirely (every job keeps the classic
+	// one-process-per-file path). Used by tests and available as the GCONVERTER_NO_BATCH_FAN=1
+	// escape hatch; default (false) = batching active for batchable converters.
+	BatchFanDisabled bool
+	// BatchMaxFiles caps jobs per batch group (0 = converter.MaxBatchFiles = 25; 1 disables
+	// grouping). The converter additionally splits chunks to stay under the command-length cap.
+	BatchMaxFiles int
+	// GCBoostLargeBatches enables the B2 runtime tuning: while >= GCBoostThreshold non-terminal
+	// jobs are queued, debug.SetGCPercent(GCBoostPercent); the boost is reverted when the queue
+	// drains. Zero value = enabled with the documented defaults.
+	GCBoostDisabled bool
 }
 
 // DefaultArchiveFolderName is the English resource text ("Conversion Archives",

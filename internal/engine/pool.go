@@ -27,6 +27,7 @@ func (e *Engine) pump(ctx context.Context) {
 		running := e.runningLocked()
 
 		if len(ready) == 0 && running == 0 {
+			e.maybeRestoreGCLocked() // B2: queue emptied — revert the boost
 			e.mu.Unlock()
 			e.finishDrain()
 			select {
@@ -38,7 +39,7 @@ func (e *Engine) pump(ctx context.Context) {
 			continue
 		}
 
-		if len(ready) == 0 || running >= e.poolSize {
+		if len(ready) == 0 || e.slotsUsedLocked() >= e.poolSize {
 			e.mu.Unlock()
 			select {
 			case <-ctx.Done():
@@ -62,8 +63,22 @@ func (e *Engine) pump(ctx context.Context) {
 			if len(again) == 0 {
 				continue
 			}
+			ready = again
 			job = again[0]
 		}
+
+		// B1 batch fan: when the head job's converter declares itself batchable, group it with
+		// same-key ready jobs and run the group as ONE slot (shared backend process per chunk).
+		// Image jobs carry no state flags, so the CD-gate recompute parity is untouched.
+		if !e.opts.BatchFanDisabled {
+			if group := e.pickBatchLocked(job, ready); len(group) >= 2 {
+				id := e.startBatchGroupLocked(group)
+				e.mu.Unlock()
+				go e.runBatchGroup(id, group)
+				continue
+			}
+		}
+
 		job.State = domain.StateInProgress
 		job.StartTime = e.nowTime() // replaces the legacy Thread.Sleep(20) double-start guard
 		e.mu.Unlock()

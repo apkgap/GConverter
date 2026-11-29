@@ -41,7 +41,7 @@
 1. **Input formats หายบางชนิด (declared gap ตาม docs/00 §7)** — ของเดิมรับผ่าน Magick.NET native ที่มีในตัว:
    - `xcf` (GIMP), RAW (`cr2`, `dng`, ฯลฯ), `heic`, `svg` เข้าไม่ได้แล้วใน pipeline image-only
      → เครื่องจักร ffmpeg ชุดเดียวกับที่ bundled (8.0.1-essentials) ตรวจแล้ว**ไม่มี** decoder ของพวกนี้; จะคืนความสามารถต้องเพิ่ม ImageMagick portable (`magick.exe`) เป็น optional engine ภายหลัง (ออกแบบ interface รองรับไว้แล้วใน domain `Converter`)
-2. **ความเร็วแปลงรูปภาพนิ่งล้วน ๆ อาจแพ้** — Magick.NET เป็น native C bindings ต่อ codec ตรง; ของเรา pure-Go (PNG/JPEG) + ffmpeg (WebP/AVIF) — ผ่าน/ไม่ผ่านเท่ากันต้องรอตัวเลข G4
+2. **ความเร็วแปลงรูปภาพนิ่งล้วน ๆ อาจแพ้** — Magick.NET เป็น native C bindings ต่อ codec ตรง; ของเรา pure-Go (PNG/JPEG) + ffmpeg (WebP/AVIF) — **วัดแล้ว (A/B 2026-11-29): Jpg ชนะ 7.9× ที่ pool=2, Webp เคยแพ้ 2.6× → ชนะ 1.67× หลัง batch-fan + BestSpeed staging (`docs/PERF_AB_REPORT.md`)**
 3. **RAM รวมของ UI หนักกว่า** — WebView2 กิน ~100MB+ ของตัวเอง (WPF เบากว่าในแง่นี้); ตัวแอปเบาลงแต่ +webview แล้วอาจเสมอหรือมากกว่าในเครื่อง RAM ต่ำ *(ตรงกับที่คุณกังวลเรื่องการ์ดจอ/เครื่อง — เครื่องสเปคต่ำอาจรู้สึกชัดกว่า)*
 4. **ต้องการ WebView2 Runtime** — Windows 11 มีในตัว, Windows 10 เก่าอาจต้องโหลดเพิ่ม (ของเดิมมีแค่ .NET Framework ที่มักมีอยู่แล้ว)
 5. **Office conversion ยังพึ่ง MS Office จริงผ่าน COM** เท่าของเดิม (ไม่ worse แต่ไม่ improved) และ CDA rip เป็น IOCTL ใหม่ — ยังไม่ผ่านเครื่องที่มี CD จริง (manual acceptance)
@@ -65,21 +65,44 @@
    (ยกเลิกข้อความ ❓ ข้อ 2 ด้านบน)
 3. **แพ็กเกจเล็กลง 10 เท่า** — installer ของเดิม ~130MB; ของเรา release zip ทั้งก้อน (2 exe + ffmpeg + license) = **40MB**, ตัวแอป 13MB, Ghostscript on-demand
 
-### 📊 ตัวเลข G4 ที่วัดแล้ว (แทน ❓ ข้อ 1 — ฝั่งเราอย่างเดียว ยังไม่มี A/B กับของเดิม)
-| เวิร์กโหลด (550 ไฟล์, ชื่อไทย+spaces+parens) | ผล |
-|---|---|
-| To Webp (pool=2) | 550/550, 13.6 img/s, peak 671MB, timestamp/decode 100% |
-| Scale 25%→Jpg (pure-Go ใน-process) | 53.8 img/s — พิสูจน์ว่าถ้าไม่ต้อง spawn process เราเร็วขึ้น 4 เท่า |
-| Rotate→Jpg | 45.1 img/s |
-| Storm 25 launches | 550/550 เหลือ primary เดียว, ศูนย์ collision |
+### 📊 ตัวเลข A/B จริง เทียบกับของเดิมที่ติดตั้งบนเครื่อง (วัด 2026-11-29 — ดู `docs/PERF_AB_REPORT.md` เป็นหลัก)
 
-### 🔧 แผนเพิ่มสปีดที่วางไว้ (ยังไม่ทำ — เรียงตามความคุ้ม)
-1. ปล่อย pool เต็ม CPU สำหรับงาน spawn-bound (ตั้งได้ตั้งแต่ตอนนี้ใน Settings, 0=auto)
-2. **Batch-fan**: ยัดหลายไฟล์เข้า ffmpeg คำสั่งเดียว ลด startup ~200ms/ไฟล์ → คาด To Webp 13→35–50 img/s
-3. Buffer pool + GC tuning (peak RAM ครึ่งหนึ่ง)
-4. JPG→Jpg สั้น ๆ ผ่าน YCbCr ไม่ต้องแปลง RGB
-5. ต่อ `magick.exe` เป็น optional engine (interface `domain.Converter` เว้นช่องไว้แล้ว) → คืน xcf/RAW/heic/svg + ความเร็วระดับของเดิม
+**Correction ต่อตาราง G4 เดิม:** เหตุผลที่ exes ที่ ship ก่อนหน้าวิ่ง "pool=2" จริง ๆ แล้วคือ **pool≈14** —
+พบ defect (C-2) ว่า engine คำนวณ pool ตอน `New()` ก่อน settings โหลด → ค่า setting ถูกเพิกเฉย
+(แก้แล้ว + regression test; ตัวเลข QA เก่าที่ระบุว่า "pool=2" คือ pool≈14 โดยนัย)
 
-**สรุปสั้น**: side orchestration (คิว, process, cancel, startup, 500+ files, ไม่ต้อง admin, เมนู Win11) ชนะขาด
-side codec ภาพนิ่งล้วน (xcf/RAW/heic/svg + ความเร็ว encode ต่อไฟล์) ของเดิมยังกิน ours — ระบุไว้ตรง ๆ
-ใน `docs/00` §7 แล้วว่า gap เหล่านี้ deliberate และต่อ `magick.exe` กลับมาได้ภายหลังโดยไม่ต้อง redesign
+ dataset เดียวกันทั้งสองฝั่ง: 550 รูป mixed (png/jpg/bmp/webp/gif, มี 1023×769), ชื่อไทย+spaces+parens,
+ ffmpeg build ตรงกัน byte-for-byte, median ของ 2 runs, integrity 100% ทุกข้าง:
+
+| เวิร์กโหลด | ของเดิม (FileConverter 2.2.0, pool=2 ตาม setting) | GConverter ก่อนแก้ | GConverter หลัง B1+B2 (pool=2 เท่ากัน) | GConverter pool=28 |
+|---|---|---|---|---|
+| **To Webp** | 10.15 img/s · 54.2 s · 412 MB | 19.9–20.1 img/s (pool 14 by accident) · 27.4 s | **16.92 img/s · 32.5 s** (batch ON, 1.28 GB) | **49.1 img/s · 11.2 s** (nobatch: 46.7 @ 11.8 s, 1.5 GB) |
+| **Scale 25%→Jpg** (in-process ทั้งคู่) | 13.18 img/s · 41.7 s · 253 MB | 280 img/s ที่ pool≈14 (เดิม 45–54 เพราะ load เครื่อง) | **103.7 img/s · 5.3 s ที่ pool=2 — ชนะ 7.9× ด้วย RAM น้อยกว่า** | 283 img/s · 1.94 s |
+| per-file latency คิวสั้น (24 ไฟล์) | ชนะ (Magick ไม่ spawn เลย) | แพ้ | **ชนะ 2.18× ที่ pool=1 / 1.59× ที่ pool=2** (batch-fan) | — |
+
+ข้อสรุปตรงไปตรงมา: ที่ pool เท่ากัน (2) To Webp เคยแพ้ 2.6× → **ชนะ 1.67×** หลัง batch-fan +
+BestSpeed staging (output webp **byte-identical** กับ path เดิม — ตรวจ SHA ครบ 3 shaped: batch,
+classic, exe เก่า); งาน pure-Go (Jpg/Png) ชนะขาดมาแต่แรก; ของเดิมยังเหนือกว่าเรื่อง **RAM** (412 MB vs
+1.3–2.1 GB รวม webview) และ **codec ที่ไม่มี decoder ใน build นี้** (xcf/RAW/heic/svg — declared gap)
+
+### 🔧 แผนเพิ่มสปีด — สถานะ (2026-11-29, ของจริงวัดแล้ว)
+
+1. ✅ **pool honoring** — defect C-2 แก้แล้ว (pool resolve ที่ `Start()` หลัง settings โหลด);
+   ตั้งค่าได้จริงแล้วทั้ง 0=auto และค่าตัวเลข — regression test พิสูจน์ว่าโค้ดเก่า ignore setting
+2. ✅ **Batch-fan** (WebP/AVIF): 1 ffmpeg ต่อ ≤25 ไฟล์ (`-map i:v` ต่อ output, chunk < 7000 chars),
+   per-file verify → fallback single-path ต่อไฟล์เสีย, cancel ฆ่า process เดียว + cleanup_partial
+   ผ่านเส้นทางเดิม, progress ต่อ-chunk ≤12.5Hz — pool=2: 8.17→16.92 img/s (+107%), pool=28:
+   +5% แต่ RAM ×6 → มี `GCONVERTER_NO_BATCH_FAN` / `GCONVERTER_BATCH_MAX_FILES` tuning
+3. ✅ **Buffer pool + GC tuning** — `sync.Pool` สําหรับ RGBA scratch ของทุก geometry primitive +
+   `SetGCPercent(400)` ระหว่าง queue ≥100 jobs (คืนค่าเมื่อ drain); บวก discovery ที่คุ้มที่สุด:
+   intermediate PNG เดิมเขียนด้วย BestCompression (CPU jumbo ต่อไฟล์) → BestSpeed,
+   **output ไม่เปลี่ยนแม้แต่ byte เดียว** (proof: SHA เท่ากันทุกไฟล์ 3 execution shapes); pool=2 nobatch 3.91→8.17 img/s
+4. ⏳ JPG→Jpg YCbCr short-path — ยังไม่ทำ (Jpg path ตอนนี้ 104–283 img/s พอแล้ว; ไม่อยู่ใน scope รอบนี้)
+5. ⏳ `magick.exe` optional engine — ยังไม่ทำ (declared gap เดิมยังอยู่; interface รองรับแล้ว)
+
+**สรุปสั้น (อัปเดตหลังกวด A/B + B1/B2 — 2026-11-29)**: ฝั่ง orchestration (คิว, process, cancel,
+startup, 500+ files, ไม่ต้อง admin, เมนู Win11) ชนะขาดตามเดิม; ฝั่ง **ความเร็วต่อไฟล์** ปัจจุบันชนะ
+ของเดิมแล้วทั้ง To Webp (16.9 vs 10.15 img/s ที่ pool=2 เท่ากัน; 49 ที่ pool=28) และ Jpg (7.9× ที่
+pool=2) — เหลือที่ของเดิมยังกิน ours จริงสองข้อ: **RAM** (ไม่มี webview tax; และ batch-fan ที่
+pool สูงกิน RAM มาก — ดูตารางใน `docs/PERF_AB_REPORT.md` §6) กับ **codec ที่ build นี้ไม่มี decoder**
+(xcf/RAW/heic/svg — declared gap ตาม `docs/00` §7, ต่อ `magick.exe` กลับมาได้ภายหลังโดยไม่ต้อง redesign)

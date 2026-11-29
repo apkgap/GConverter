@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -123,6 +125,12 @@ func main() {
 		Clipboard:         clip,
 		Logger:            sharedLog,
 		ArchiveFolderName: func() string { return app.T("ConversionArchives") },
+		// B1 batch fan (WebP/AVIF): one ffmpeg process per ≤25-file chunk by default.
+		// GCONVERTER_NO_BATCH_FAN=1 restores the classic one-process-per-file path and
+		// GCONVERTER_BATCH_MAX_FILES tunes the group cap — the documented A/B escape
+		// hatch of docs/PERF_AB_REPORT.md (also usable by support for bisecting issues).
+		BatchFanDisabled: strings.EqualFold(os.Getenv("GCONVERTER_NO_BATCH_FAN"), "1"),
+		BatchMaxFiles:    batchMaxFilesFromEnv(),
 	})
 	installer := newInstaller(app.logf())
 
@@ -169,6 +177,17 @@ func main() {
 	}
 	// AskForShutdown parity: the process exit code is Debug.FirstErrorCode (§ 2.4).
 	os.Exit(app.FinalExitCode())
+}
+
+// batchMaxFilesFromEnv reads the optional GCONVERTER_BATCH_MAX_FILES override for the B1
+// batch-fan group cap (0/unset = engine default 25; 1 effectively disables grouping).
+func batchMaxFilesFromEnv() int {
+	if v := os.Getenv("GCONVERTER_BATCH_MAX_FILES"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			return n
+		}
+	}
+	return 0
 }
 
 // newInstaller builds the registry-only context-menu installer from the running layout. The

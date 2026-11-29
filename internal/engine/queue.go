@@ -54,8 +54,14 @@ type Engine struct {
 	// domain.Job.OutputPath() lock-free while Convert runs — merging into the shared field raced
 	// (data race fix R3: queue.go:424 write ↔ dto.go:122-128 read). runJob persists the final
 	// value into the job after Convert returns, when no lock-free reader remains.
-	liveSlot   map[string]int
-	dirty      bool
+	liveSlot map[string]int
+	// batchOf maps a job id to its live batch-group id (B1 batch fan). All members of one
+	// group share a single pool slot (slotsUsedLocked); entries drop when the group finishes.
+	batchOf     map[string]int64
+	nextBatchID int64
+	// gcRaised marks the B2 GC boost (debug.SetGCPercent while a large batch is active).
+	gcRaised    bool
+	dirty       bool
 	terminated bool // current drain already announced
 	// sawWork gates the drain announcement: legacy ConversionJobsTerminated fired ONLY after the
 	// conversion queue had actually been worked (the ConvertFiles thread ran only with
@@ -97,6 +103,7 @@ func New(opts Options) *Engine {
 		cancelFn:    map[string]context.CancelFunc{},
 		lastSent:    map[string]domain.JobDTO{},
 		liveSlot:    map[string]int{},
+		batchOf:     map[string]int64{},
 		pumpWake:    make(chan struct{}, 1),
 		doneSlot:    make(chan struct{}, 64),
 		flushReq:    make(chan struct{}, 1),
@@ -141,6 +148,16 @@ func (e *Engine) computePoolSize() int {
 // first EnqueueBatch; jobs registered later wake the pump (the fixed legacy defect).
 func (e *Engine) Start(ctx context.Context) {
 	e.startedOnce.Do(func() {
+		// The pool is resolved HERE, not in New: production wiring builds the engine before
+		// OnStartup loads the settings document (legacy ran the ConversionService ctor only
+		// AFTER SettingsService.Load), so computing it in New read an unloaded snapshot and
+		// silently shipped max(1, NumCPU/2) regardless of the user's
+		// MaximumNumberOfSimultaneousConversions (A/B harness finding, docs/PERF_AB_REPORT.md).
+		// Test harnesses hand New a settings closure that is already loaded, so this recompute
+		// is a no-op for them.
+		e.mu.Lock()
+		e.poolSize = e.computePoolSize()
+		e.mu.Unlock()
 		e.baseCtx, e.baseCancel = context.WithCancel(ctx)
 		go e.pump(e.baseCtx)
 		go e.batcher(e.baseCtx)
@@ -184,6 +201,7 @@ func (e *Engine) EnqueueBatch(ctx context.Context, req domain.EnqueueBatchReques
 	}
 	if len(ids) > 0 {
 		e.sawWork = true
+		e.maybeBoostGCLocked() // B2: large batch — raise GC headroom for the drain
 	}
 	e.mu.Unlock()
 

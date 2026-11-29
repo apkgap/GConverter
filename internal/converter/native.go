@@ -137,9 +137,13 @@ func (c *imageConverter) Convert(ctx context.Context, job *domain.Job) error {
 	c.reg.setProgress(job.ID, 0.5)
 
 	c.reg.setUserState(job.ID, UserStateConversion)
-	img = c.applyGeometry(job.Preset, img, false /*ignoreScale*/)
+	out, owned := c.applyGeometryTracked(job.Preset, img, false /*ignoreScale*/)
 	c.reg.setSlot(job.ID, 0)
-	return c.writeImage(ctx, job, img, job.OutputPaths[0])
+	werr := c.writeImage(ctx, job, out, job.OutputPaths[0])
+	if owned != nil {
+		releaseRGBA(owned) // the encoder consumed every pixel
+	}
+	return werr
 }
 
 // convertPDF is ConvertPdf (docs/01 §4.1 lines 112-156): DPI = 200 folded with ImageScale when
@@ -188,9 +192,13 @@ func (c *imageConverter) convertPDF(ctx context.Context, job *domain.Job) error 
 			return err
 		}
 		// ignoreScale: true — the scale factor was folded into the rasterization DPI.
-		img = c.applyGeometry(job.Preset, img, true)
-		if err := c.writeImage(ctx, job, img, job.OutputPaths[index]); err != nil {
-			return err
+		out, owned := c.applyGeometryTracked(job.Preset, img, true)
+		werr := c.writeImage(ctx, job, out, job.OutputPaths[index])
+		if owned != nil {
+			releaseRGBA(owned)
+		}
+		if werr != nil {
+			return werr
 		}
 		c.reg.reportProgress(job.ID, multiPageProgress(index+1, pageCount, 0), "")
 	}
@@ -208,6 +216,27 @@ func multiPageProgress(index, pageCount int, subPercent float64) float64 {
 // present), exactly like the legacy IsRelevantSetting guards — an Avif preset without
 // ImageRotation performs no rotation.
 func (c *imageConverter) applyGeometry(preset *domain.Preset, img image.Image, ignoreScale bool) image.Image {
+	out, _ := c.applyGeometryTracked(preset, img, ignoreScale)
+	return out
+}
+
+// applyGeometryTracked additionally reports the FINAL pool-owned scratch buffer (B2): nil when
+// the result is the decoder's own image or no stage allocated. Every stage output comes from
+// acquireRGBA by construction, so adoption is structural — foreign images can never be
+// double-freed. Intermediate frames are released the moment the next stage finished reading them.
+func (c *imageConverter) applyGeometryTracked(preset *domain.Preset, img image.Image,
+	ignoreScale bool) (image.Image, *image.RGBA) {
+	owned := (*image.RGBA)(nil)
+	stage := func(next image.Image) {
+		if owned != nil {
+			releaseRGBA(owned)
+			owned = nil
+		}
+		if p, ok := next.(*image.RGBA); ok {
+			owned = p
+		}
+		img = next
+	}
 	if _, ok := preset.Settings[domain.SettingImageScale]; ok && !ignoreScale {
 		scale := settingFloat(preset, domain.SettingImageScale)
 		if math.Abs(float64(scale)-1) >= imageScaleTolerance {
@@ -219,12 +248,12 @@ func (c *imageConverter) applyGeometry(preset *domain.Preset, img image.Image, i
 		if math.Abs(float64(angle)) >= rotationZeroTolerance {
 			// NEGATIVE for ImageMagick semantics (clockwise positive) because the app rotates
 			// COUNTER-clockwise for positive angles (matches transpose=2 on the video path).
-			img = rotateImageCCW(img, float64(angle))
+			stage(rotateImageCCW(img, float64(angle)))
 		}
 	}
 	if boolFromLegacy(preset.Settings[domain.SettingImageClampSizePowerOf2]) {
 		size := PowerOfTwoFrameSize(img.Bounds().Dx(), img.Bounds().Dy())
-		img = resizeSquare(img, size, size)
+		stage(resizeSquare(img, size, size))
 	}
 	if _, ok := preset.Settings[domain.SettingImageMaximumSize]; ok {
 		maxSize, _ := settingInt(preset, domain.SettingImageMaximumSize)
@@ -238,11 +267,11 @@ func (c *imageConverter) applyGeometry(preset *domain.Preset, img image.Image, i
 				h = maxSize
 			}
 			if w != b.Dx() || h != b.Dy() {
-				img = resizeSquare(img, w, h)
+				stage(resizeSquare(img, w, h))
 			}
 		}
 	}
-	return img
+	return img, owned
 }
 
 // writeImage applies the §4.1 per-format write settings:
@@ -253,23 +282,22 @@ func (c *imageConverter) applyGeometry(preset *domain.Preset, img image.Image, i
 //	Pdf  → hand-rolled single-image PDF page at 200 dpi (docs/00 §7.2)
 //	Webp → ffmpeg libwebp -quality ImageQuality (x/image/webp is decode-only)
 func (c *imageConverter) writeImage(ctx context.Context, job *domain.Job, img image.Image, outPath string) error {
-	quality := 0
-	if _, ok := job.Preset.Settings[domain.SettingImageQuality]; ok {
-		quality, _ = settingInt(job.Preset, domain.SettingImageQuality)
-	}
 	switch c.outputType {
 	case domain.OutputPng:
 		return writePNG(img, outPath)
 	case domain.OutputJpg:
+		quality := 0
+		if _, ok := job.Preset.Settings[domain.SettingImageQuality]; ok {
+			quality, _ = settingInt(job.Preset, domain.SettingImageQuality)
+		}
 		return writeJPEG(img, outPath, quality)
 	case domain.OutputPdf:
 		return writePDFImagePage(img, outPath, baseDpiForPdfConversion)
-	case domain.OutputWebp:
+	case domain.OutputWebp, domain.OutputAvif:
+		// B1: the encoder string comes from the SAME helper the batch chunk builder uses, so
+		// the two execution shapes render byte-identical ffmpeg arguments per file.
 		return c.encodeViaFFmpegStill(ctx, job, img, outPath,
-			fmt.Sprintf(`-c:v libwebp -quality %d`, quality))
-	case domain.OutputAvif:
-		return c.encodeViaFFmpegStill(ctx, job, img, outPath,
-			fmt.Sprintf(`-c:v libaom-av1 -b:v 0 -still-picture 1 -crf %d`, AvifCRFFromQuality(quality)))
+			batchEncoderArgs(job.Preset, c.outputType))
 	}
 	return &JobFailedError{Message: fmt.Sprintf(ErrorUnsupportedOutputFormat, c.outputType.String())}
 }
@@ -283,14 +311,22 @@ func (c *imageConverter) encodeViaFFmpegStill(ctx context.Context, job *domain.J
 		return err
 	}
 	tmpPNG := c.reg.uniquePath(joinTemp(trimPathToName(outPath) + ".intermediate.png"))
-	if err := writePNG(img, tmpPNG); err != nil {
+	// Staging intermediates are deleted after the encode and never observed: BestSpeed keeps
+	// the pixels bit-identical while removing the pipeline's dominant per-frame CPU cost.
+	if err := writePNGLevel(img, tmpPNG, png.BestSpeed); err != nil {
 		return err
 	}
 	defer func() {
 		logf(c.reg.Logger(), "Delete intermediate file %s.", tmpPNG)
 		_ = osRemove(tmpPNG)
 	}()
+	return c.encodeStagedStill(ctx, job, tmpPNG, outPath, ffmpegPath, encoderArgs)
+}
 
+// encodeStagedStill runs the single-file encode over an ALREADY-STAGED intermediate PNG.
+// Shared by the classic one-file path and the batch fallback (B1), so both produce identical
+// ffmpeg commands for one input/output pair.
+func (c *imageConverter) encodeStagedStill(ctx context.Context, job *domain.Job, tmpPNG, outPath, ffmpegPath, encoderArgs string) error {
 	arguments := fmt.Sprintf(`%s -i "%s" %s "%s"`, baseArgs, tmpPNG, encoderArgs, outPath)
 	argv, _ := Argv(arguments)
 	logf(c.reg.Logger(), "Execute command: %s %s.", ffmpegPath, arguments)
@@ -450,12 +486,21 @@ func decodePNGFile(path string) (image.Image, error) {
 // writePNG encodes with BestCompression — the locked PNG parity choice (docs/00 §7.2:
 // Magick `image.Quality = 95` is the high-compression knob, not a loss dial; PNG is lossless).
 func writePNG(img image.Image, path string) error {
+	return writePNGLevel(img, path, png.BestCompression)
+}
+
+// writePNGLevel is the compression-level seam. USER-VISIBLE outputs (To Png) stay
+// BestCompression; the ephemeral ffmpeg-staging intermediates use png.BestSpeed (B2 profile
+// finding: the intermediate PNG is the single largest CPU cost of the ffmpeg-image path and
+// its bytes are never observed — the decoded pixels, and therefore the encoded WebP/AVIF
+// output, are bit-identical at any level).
+func writePNGLevel(img image.Image, path string, level png.CompressionLevel) error {
 	f, err := createOut(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	enc := &png.Encoder{CompressionLevel: png.BestCompression}
+	enc := &png.Encoder{CompressionLevel: level}
 	return enc.Encode(f, img)
 }
 
@@ -486,6 +531,47 @@ func isPDFInput(path string) bool {
 
 // ---- geometry primitives (pure Go; the Magick-equivalent resample semantics) ----
 
+// B2 — scratch-buffer reuse for the geometry stage.
+//
+// Every scale/rotate/resample produces one *image.RGBA per file; on a 550-image queue that is
+// the dominant garbage of the in-process path (QA G4 peak-RAM table). All four primitives write
+// EVERY destination pixel, so pooled buffers need no zeroing — output equals the fresh-alloc
+// behaviour by construction. Ownership rule: a pooled buffer is released by the chain that
+// acquired it (applyGeometryTracked callers) AFTER the encoder consumed it; callers that never
+// release simply lose the buffer to the GC, which is always safe.
+
+const rgbaPoolMaxKeep = 32 << 20 // never hold recycled frames larger than 32 MB
+
+var rgbaPool = sync.Pool{}
+
+func acquireRGBA(w, h int) *image.RGBA {
+	if w <= 0 {
+		w = 1
+	}
+	if h <= 0 {
+		h = 1
+	}
+	need := w * 4 * h
+	img, _ := rgbaPool.Get().(*image.RGBA)
+	if img == nil {
+		img = &image.RGBA{}
+	}
+	if cap(img.Pix) < need {
+		img.Pix = make([]byte, need)
+	}
+	img.Pix = img.Pix[:need]
+	img.Stride = w * 4
+	img.Rect = image.Rect(0, 0, w, h)
+	return img
+}
+
+func releaseRGBA(img *image.RGBA) {
+	if img == nil || cap(img.Pix) > rgbaPoolMaxKeep {
+		return
+	}
+	rgbaPool.Put(img)
+}
+
 // scaleImage is image.Scale(new Percentage(ImageScale*100f)) — nearest-neighbour resample to
 // the rounded target size, matching Magick's default (point) filter closely enough for the
 // declared non-byte-parity of the image pipeline (docs/00 §7.2 QA note).
@@ -505,8 +591,11 @@ func scaleImage(src image.Image, factor float64) image.Image {
 // resizeSquare resamples src to w×h with nearest-neighbour sampling, preserving alpha.
 func resizeSquare(src image.Image, w, h int) *image.RGBA {
 	b := src.Bounds()
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	dst := acquireRGBA(w, h)
 	if b.Dx() <= 0 || b.Dy() <= 0 || w <= 0 || h <= 0 {
+		for i := range dst.Pix {
+			dst.Pix[i] = 0
+		}
 		return dst
 	}
 	for y := 0; y < h; y++ {
@@ -551,7 +640,7 @@ func rotateImageCCW(src image.Image, angle float64) image.Image {
 	if nh < 1 {
 		nh = 1
 	}
-	dst := image.NewRGBA(image.Rect(0, 0, nw, nh))
+	dst := acquireRGBA(nw, nh)
 	cx, cy := float64(w)/2, float64(h)/2
 	// Inverse of the visual-CCW matrix in screen (y-down) coordinates:
 	//   src.u = cos*dx - sin*dy ; src.v = sin*dx + cos*dy
@@ -576,7 +665,7 @@ func rotateImageCCW(src image.Image, angle float64) image.Image {
 func rotate90CCW(src image.Image) *image.RGBA {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
-	dst := image.NewRGBA(image.Rect(0, 0, h, w))
+	dst := acquireRGBA(h, w)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			dst.Set(y, w-1-x, src.At(b.Min.X+x, b.Min.Y+y))
@@ -589,7 +678,7 @@ func rotate90CCW(src image.Image) *image.RGBA {
 func rotate180(src image.Image) *image.RGBA {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	dst := acquireRGBA(w, h)
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			dst.Set(w-1-x, h-1-y, src.At(b.Min.X+x, b.Min.Y+y))

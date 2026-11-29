@@ -108,6 +108,13 @@ type behavior struct {
 	userStates []string      // staged user states reported during Convert
 	canceled   atomic.Bool
 	started    atomic.Bool
+
+	// B1 batch-fan seams (engine tests): when batchKey is non-empty the fake declares itself
+	// batchable and the engine groups jobs sharing that key into one group.
+	batchKey    string
+	batchFunc   func(ctx context.Context, items []converter.BatchItem, onDone func(converter.BatchItem, error)) error
+	batchCalls  atomic.Int32
+	batchMaxRun atomic.Int32
 }
 
 type fakeConverter struct {
@@ -167,6 +174,29 @@ func (c *fakeConverter) Convert(ctx context.Context, job *domain.Job) error {
 }
 
 func (c *fakeConverter) Cancel(job *domain.Job) { c.b.canceled.Store(true) }
+
+// converter.BatchConverter declaration for the engine batch-fan tests. The engine only groups
+// jobs when BatchKey is non-empty, so behaviours without a key keep the single path exactly.
+func (c *fakeConverter) BatchKey(job *domain.Job) string { return c.b.batchKey }
+
+func (c *fakeConverter) ConvertBatch(ctx context.Context, items []converter.BatchItem,
+	onDone func(item converter.BatchItem, err error)) error {
+	n := c.b.batchCalls.Add(1)
+	if n > c.b.batchMaxRun.Load() {
+		c.b.batchMaxRun.Store(n)
+	}
+	if c.b.batchFunc != nil {
+		return c.b.batchFunc(ctx, items, onDone)
+	}
+	// Default: complete every item by writing the output file (same content as the single path).
+	for _, it := range items {
+		if c.b.outputFile {
+			_ = os.WriteFile(it.OutputPath, c.b.contents, 0o644)
+		}
+		onDone(it, nil)
+	}
+	return nil
+}
 
 func nth(list []string, i int) string {
 	if i < len(list) {

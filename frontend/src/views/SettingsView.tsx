@@ -664,6 +664,18 @@ function ApplicationTab(): JSX.Element {
         {t('CopyFilesInClipboardAfterConversion')}
       </label>
 
+      {/* Grouping (internal/engine/grouping.go): one "GConverter - <OutputType> - <yyyy-MM-dd
+          HH-mm>" folder per run, next to each source dir. Default ON; presets whose filename
+          template already redirects the output are not wrapped. */}
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={settings.groupOutputsIntoRunFolder}
+          onChange={(e) => setGlobal({ groupOutputsIntoRunFolder: e.target.checked })}
+        />
+        {t('GroupOutputsIntoRunFolder')}
+      </label>
+
       <label className="block">
         {t('HardwareAccelerationMode')}
         <select

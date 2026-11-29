@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/apkgap/gconverter/internal/converter"
 	"github.com/apkgap/gconverter/internal/domain"
@@ -21,14 +22,14 @@ import (
 // performs slow I/O (ghostscript/COM/renames) that must NOT hold the lock. The whole sequence
 // therefore runs against a thread-local staging copy and the result is published into the
 // registered job at one point while holding e.mu.
-func (e *Engine) prepareJob(ctx context.Context, job *domain.Job) {
+func (e *Engine) prepareJob(ctx context.Context, job *domain.Job, runTime time.Time) {
 	// Snapshot the registered fields under the lock: a concurrent CancelAllRequests may be
 	// writing this very job (CancelRequested/State) right now.
 	e.mu.Lock()
 	staged := *job
 	e.mu.Unlock()
 
-	e.prepareStaged(ctx, &staged)
+	e.prepareStaged(ctx, &staged, runTime)
 
 	e.mu.Lock()
 	if job.CancelRequested && !staged.CancelRequested {
@@ -48,7 +49,7 @@ func (e *Engine) prepareJob(ctx context.Context, job *domain.Job) {
 // prepareStaged is the legacy PrepareConversion body, reproducing it step-for-step; it lands the
 // STAGING job in Ready (promoted only from Unknown, step 9) or Failed (every failure path keeps
 // its own legacy message). The registered job is untouched until prepareJob publishes.
-func (e *Engine) prepareStaged(ctx context.Context, job *domain.Job) {
+func (e *Engine) prepareStaged(ctx context.Context, job *domain.Job, runTime time.Time) {
 	if job.Preset == nil {
 		markFailedStaged(job, domain.ErrNilPreset.Error()) // "The conversion preset must be valid." throws
 		return
@@ -91,6 +92,15 @@ func (e *Engine) prepareStaged(ctx context.Context, job *domain.Job) {
 	}
 
 	// Step 5: per-slot generation (render → validate → _TEMP dance → folders → unique).
+	// Grouping (GConverter feature, internal/engine/grouping.go): resolve the run folder ONCE
+	// per job from the SHARED run timestamp (captured at the EnqueueBatch boundary), then wrap
+	// every rendered slot that passes the skip rule. With a wrap active the rendered slot can
+	// no longer equal the input path, so the _TEMP dance below simply never fires for it.
+	runFolder := ""
+	if e.groupOutputsOn() {
+		runFolder = runFolderName(job.Preset.OutputType, runTime)
+	}
+	wrappedAny := false
 	slots := make([]string, count)
 	for index := 0; index < count; index++ {
 		path, rerr := e.opts.Template.Render(job.InitialInputPath, job.Preset.OutputType,
@@ -99,6 +109,7 @@ func (e *Engine) prepareStaged(ctx context.Context, job *domain.Job) {
 			markFailedStaged(job, rerr.Error()) // invalid input path token error, legacy throw text
 			return
 		}
+		path = e.wrapRunFolder(job, path, runFolder, &wrappedAny)
 		if !e.opts.Template.IsPathValid(path) {
 			markFailedStaged(job, converter.ErrorInvalidOutputPath)
 			e.logf("Invalid output path generated: %s from input: %s.", path, job.InputPath)
@@ -136,6 +147,9 @@ func (e *Engine) prepareStaged(ctx context.Context, job *domain.Job) {
 		slots[index] = unique
 	}
 	job.OutputPaths = slots
+	if wrappedAny {
+		e.logf("Grouping outputs into run folder next to the source: '%s'.", runFolder)
+	}
 
 	// Step 6: current slot = first.
 	job.CurrentOutputIndex = 0

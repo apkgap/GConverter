@@ -152,5 +152,6 @@
   "HardwareAccelerationMode": "โหมดการเร่งด้วยฮาร์ดแวร์",
   "HardwareAccelerationModeAMFName": "Advanced Media Framework (AMD)",
   "HardwareAccelerationModeCUDAName": "CUDA (Nvidia)",
-  "HardwareAccelerationModeOffName": "ปิด"
+  "HardwareAccelerationModeOffName": "ปิด",
+  "GroupOutputsIntoRunFolder": "จัดกลุ่มไฟล์ผลลัพธ์เป็นโฟลเดอร์ต่อการแปลงหนึ่งรอบ"
 }

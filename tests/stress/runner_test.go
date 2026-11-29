@@ -41,18 +41,22 @@ func repoExe(t *testing.T, name string) string {
 
 // childEnv strips the middleware env override so a spawned exe MUST resolve tools through its
 // own § 7.6 exe-dir/legacy-middleware walk — exactly the production behaviour under test.
+// It also FORCES the run-folder grouping off (GCONVERTER_GROUP_OUTPUTS=0): every exe scenario
+// here asserts co-located outputs, while the shipped default is ON (see grouping_test.go for
+// the dedicated grouping-ON proof).
 func childEnv(t *testing.T) []string {
 	t.Helper()
 	var out []string
 	for _, kv := range os.Environ() {
 		if strings.HasPrefix(kv, "FILE_CONVERTER_GO_MIDDLEWARE=") ||
 			strings.HasPrefix(kv, "FC_QA_STRESS=") ||
-			strings.HasPrefix(kv, "FC_QA_FFMPEG=") {
+			strings.HasPrefix(kv, "FC_QA_FFMPEG=") ||
+			strings.HasPrefix(kv, "GCONVERTER_GROUP_OUTPUTS=") {
 			continue
 		}
 		out = append(out, kv)
 	}
-	return out
+	return append(out, "GCONVERTER_GROUP_OUTPUTS=0")
 }
 
 // launch starts the production exe hidden (it is a -H windowsgui binary; exec from here never

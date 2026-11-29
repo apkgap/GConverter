@@ -2,10 +2,12 @@
 // Source: docs/03_QUEUE_AND_SYSTEM_CONTRACT.md § 5.2 (normative English string table, 161 keys),
 // pruned of the 7 orphan/dead keys from the § 5.2 audit (docs/00 § 9): Close, MoveUpSelectedPreset,
 // MoveDownSelectedPreset, HardwareAccelerationModeD3D11Name, HardwareAccelerationModeDXVA2Name,
-// HardwareAccelerationModeOpenCLName, HardwareAccelerationModeVulkanName. 161 − 7 = 154 keys.
+// HardwareAccelerationModeOpenCLName, HardwareAccelerationModeVulkanName. 161 − 7 = 154 legacy
+// keys, plus 1 GConverter extension key(s) from the generator's EXTRA_KEYS
+// (GroupOutputsIntoRunFolder) = 155 shipped.
 // Regenerate with: node scripts/gen-i18n-keys.mjs   (frontend/scripts/gen-i18n-keys.mjs)
 
-/** One of the 154 shipped resource keys — legacy resx names verbatim (docs/00 § 9). */
+/** One of the 155 shipped resource keys — legacy resx names verbatim + GConverter extensions. */
 export type I18nKey =
   | 'About'
   | 'Application'
@@ -160,9 +162,10 @@ export type I18nKey =
   | 'ErrorMicrosoftExcelIsNotAvailable'
   | 'ErrorMicrosoftPowerPointIsNotAvailable'
   | 'ErrorMicrosoftWordIsNotAvailable'
-  | 'OutputFilePathTemplateHelp';
+  | 'OutputFilePathTemplateHelp'
+  | 'GroupOutputsIntoRunFolder';
 
-/** The full shipped key list, in § 5.2 document order. */
+/** The full shipped key list: § 5.2 document order, GConverter extensions last. */
 export const I18N_KEYS: readonly I18nKey[] = [
   'About',
   'Application',
@@ -318,11 +321,13 @@ export const I18N_KEYS: readonly I18nKey[] = [
   'ErrorMicrosoftPowerPointIsNotAvailable',
   'ErrorMicrosoftWordIsNotAvailable',
   'OutputFilePathTemplateHelp',
+  'GroupOutputsIntoRunFolder',
 ];
 
 /**
- * Canonical English dictionary (values verbatim from docs/03 § 5.2). Doubles as the frontend
- * fallback when a locale JSON catalog from assets/i18n is missing or fails to load.
+ * Canonical English dictionary (values verbatim from docs/03 § 5.2 + the GConverter EXTRA_KEYS
+ * appended by this generator). Doubles as the frontend fallback when a locale JSON catalog from
+ * assets/i18n is missing or fails to load.
  */
 export const EN_VALUES: Readonly<Record<I18nKey, string>> = {
   'About': "About",
@@ -331,7 +336,7 @@ export const EN_VALUES: Readonly<Record<I18nKey, string>> = {
   'ConversionQueueTitle': "Files to convert",
   'Diagnostics': "Logs",
   'Settings': "Settings",
-  'UpgradeWindowTitle': "GConverter Updates",
+  'UpgradeWindowTitle': "File Converter Updates",
   'Preset': "Preset",
   'PresetFolder': "Folder",
   'NoPresetSelected': "No preset selected",
@@ -345,8 +350,8 @@ export const EN_VALUES: Readonly<Record<I18nKey, string>> = {
   'Ok': "Ok",
   'SeeChangeLog': "See change log ...",
   'DonateButtonTitle': "Donate",
-  'DownloadAndInstallButtonTitle': "Install when I exit GConverter",
-  'InstallButtonTitle': "Install when I exit GConverter",
+  'DownloadAndInstallButtonTitle': "Install when I exit File Converter",
+  'InstallButtonTitle': "Install when I exit File Converter",
   'CancelJobTooltip': "Cancel",
   'Help': "help ?",
   'DiagnosticsButtonTooltip': "Logs",
@@ -356,7 +361,7 @@ export const EN_VALUES: Readonly<Record<I18nKey, string>> = {
   'GitHubButtonDescription': "Open GitHub project page",
   'IssueButtonDescription': "Report an issue",
   'DocumentationButtonDescription': "Open documentation",
-  'WebsiteButtonDescription': "Open GConverter website",
+  'WebsiteButtonDescription': "Open File Converter website",
   'DonateDescription': "Don't forget to reward my work if you like it :)",
   'RecommendedBitrateRangeInBlue': "Recommended bitrate range in blue",
   'Mp3VbrDescription': "Variable bitrate encoding",
@@ -404,7 +409,7 @@ export const EN_VALUES: Readonly<Record<I18nKey, string>> = {
   'MaximumNumberOfSimultaneousConversions': "Maximum number of simultaneous conversions",
   'AutomaticallyExitWhenAllConversionsFinished': "Automatically exit when all conversions finished",
   'ExitWaitingDuration': "Waiting duration before application exit",
-  'AutomaticallyCheckForUpdates': "Automatically check for updates when GConverter starts",
+  'AutomaticallyCheckForUpdates': "Automatically check for updates when File Converter starts",
   'CopyFilesInClipboardAfterConversion': "Copy files in clipboard after conversion",
   'HardwareAccelerationMode': "Hardware acceleration mode",
   'DefaultPresetName': "New preset",
@@ -443,14 +448,14 @@ export const EN_VALUES: Readonly<Record<I18nKey, string>> = {
   'ApplicationWillTerminateInMultipleSeconds': "The application will automatically terminate in {0} seconds.",
   'ApplicationWillTerminateInOneSecond': "The application will automatically terminate in 1 second.",
   'ApplicationIsTerminating': "The application is terminating.",
-  'UpgradeAvailable': "An update for GConverter is available. It is strongly recommended that you install it as soon as possible!",
-  'DownloadAndInstallButtonDescription': "The update will be downloaded in background, and installed once you exit GConverter.",
-  'InstallButtonDescription': "The update has been downloaded. Exit GConverter and install the update now.",
+  'UpgradeAvailable': "An update for File Converter is available. It is strongly recommended that you install it as soon as possible!",
+  'DownloadAndInstallButtonDescription': "The update will be downloaded in background, and installed once you exit File Converter.",
+  'InstallButtonDescription': "The update has been downloaded. Exit File Converter and install the update now.",
   'UpgradeDownloadInProgress': "Upgrade download in progress...",
   'DownloadingChangeLog': "###Downloading change log ...",
-  'FileConverterStartHelp1': "GConverter is a shell extension.",
+  'FileConverterStartHelp1': "File Converter is a shell extension.",
   'FileConverterStartHelp2': "That means it is integrated into the Windows explorer.",
-  'FileConverterStartHelp3': "To use GConverter please open the explorer and right-click on any file you like to bring up the context menu where you will find GConverter commands (see the readme file to see the list of compatible file formats).",
+  'FileConverterStartHelp3': "To use File Converter please open the explorer and right-click on any file you like to bring up the context menu where you will find File Converter commands (see the readme file to see the list of compatible file formats).",
   'LicenceHeader1': "**This program is free software**.",
   'LicenceHeader2': "You can redistribute it and/or modify it under the terms of the GNU General Public License.",
   'LicenceHeader3': "This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY. See the GNU General Public License (available in the installation folder: `LICENSE.md`) for more details.",
@@ -479,4 +484,5 @@ export const EN_VALUES: Readonly<Record<I18nKey, string>> = {
   'ErrorMicrosoftPowerPointIsNotAvailable': "Microsoft PowerPoint must be installed in order to convert PowerPoint documents.",
   'ErrorMicrosoftWordIsNotAvailable': "Microsoft Word must be installed in order to convert Word documents.",
   'OutputFilePathTemplateHelp': "(p): input file path\n(f): input filename\n(o): output extension type\n(i): input extension type\n(d0): input parent folder\n(d1): input sub parent folder\n...\n(n:i): page number index\n(n:c): total page count\n\nSpecial paths:\n(p:d): my documents path\n(p:m): my music path\n(p:v): my videos path\n(p:p): my pictures path\n\nuse maj for uppercase version",
+  'GroupOutputsIntoRunFolder': "Group outputs into a folder per conversion",
 };

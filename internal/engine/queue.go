@@ -182,6 +182,10 @@ func (e *Engine) EnqueueBatch(ctx context.Context, req domain.EnqueueBatchReques
 	if batchID == "" {
 		batchID = newID("batch")
 	}
+	// One run = one EnqueueBatch call: capture the grouping timestamp ONCE (internal/engine/
+	// grouping.go) so every job of this batch shares the same "yyyy-MM-dd HH-mm" run folder even
+	// if the drain crosses a minute boundary or file preparation is slow.
+	runTime := e.nowTime()
 	ids := make([]string, 0, len(req.FilePaths))
 	e.mu.Lock()
 	for _, inputPath := range req.FilePaths {
@@ -210,7 +214,7 @@ func (e *Engine) EnqueueBatch(ctx context.Context, req domain.EnqueueBatchReques
 		e.mu.Lock()
 		job := e.byID[id]
 		e.mu.Unlock()
-		e.prepareJob(ctx, job)
+		e.prepareJob(ctx, job, runTime)
 	}
 
 	e.wakePump()

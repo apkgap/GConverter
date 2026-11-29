@@ -59,6 +59,79 @@ func TestDecodeVersionAbsentMeansZero(t *testing.T) {
 	}
 }
 
+// TestDecodeGroupOutputsAbsentMeansTrue pins the grouping default: every pre-feature document
+// (no GroupOutputsIntoRunFolder element — e.g. the legacy-written Settings.user.xml or the
+// byte-frozen Settings.default.xml catalog) loads with grouping ON, while an explicit value is
+// preserved verbatim (user toggled the feature OFF/ON in Settings and saved).
+func TestDecodeGroupOutputsAbsentMeansTrue(t *testing.T) {
+	s, err := DecodeSettings(minimalDoc(` SerializationVersion="4">
+    ` + mp3PresetXML + `
+    `))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.GroupOutputsIntoRunFolder {
+		t.Errorf("absent GroupOutputsIntoRunFolder must default to true, got false")
+	}
+}
+
+func TestDecodeGroupOutputsExplicitFalsePreserved(t *testing.T) {
+	s, err := DecodeSettings(minimalDoc(` SerializationVersion="4">
+    <GroupOutputsIntoRunFolder>false</GroupOutputsIntoRunFolder>
+    ` + mp3PresetXML + `
+    `))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.GroupOutputsIntoRunFolder {
+		t.Errorf("explicit false must stay false after decode")
+	}
+	s2, err := DecodeSettings(minimalDoc(` SerializationVersion="4">
+    <GroupOutputsIntoRunFolder>true</GroupOutputsIntoRunFolder>
+    ` + mp3PresetXML + `
+    `))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s2.GroupOutputsIntoRunFolder {
+		t.Errorf("explicit true must stay true after decode")
+	}
+}
+
+// TestGroupOutputsRoundTripStable covers both persistence directions: an OFF document writes the
+// element and re-reads as OFF (byte-stable), while an ON document writes NO element at all —
+// keeping the saved file in the exact pre-feature shape (legacy-readable) and re-reading as ON.
+func TestGroupOutputsRoundTripStable(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		s := domain.DefaultSettingsDocument()
+		s.Presets = []*domain.Preset{domain.NewPreset("To Mp3", domain.OutputMp3, "mp3")}
+		s.GroupOutputsIntoRunFolder = on
+		e1, err := EncodeSettings(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(e1)
+		has := strings.Contains(text, "<GroupOutputsIntoRunFolder>")
+		if has == on {
+			t.Errorf("group=%v: element present = %v (expected the inverse: written only when OFF)", on, has)
+		}
+		decoded, err := DecodeSettings(e1)
+		if err != nil {
+			t.Fatalf("group=%v: re-decode: %v", on, err)
+		}
+		if decoded.GroupOutputsIntoRunFolder != on {
+			t.Errorf("group=%v lost in round trip", on)
+		}
+		e2, err := EncodeSettings(decoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(e1) != string(e2) {
+			t.Errorf("group=%v not byte-stable:\n%s\n----\n%s", on, e1, e2)
+		}
+	}
+}
+
 func TestDecodeLegacyKeyRenamesAtLoad(t *testing.T) {
 	// R4: Bitrate → AudioBitrate (relevant on Mp3 → kept).
 	// R5: Encoding → AudioEncodingMode verbatim value (Mp3 seeds the key → stored untouched).

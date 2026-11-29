@@ -152,5 +152,6 @@
   "HardwareAccelerationMode": "Hardware acceleration mode",
   "HardwareAccelerationModeAMFName": "Advanced Media Framework (AMD)",
   "HardwareAccelerationModeCUDAName": "CUDA (Nvidia)",
-  "HardwareAccelerationModeOffName": "Off"
+  "HardwareAccelerationModeOffName": "Off",
+  "GroupOutputsIntoRunFolder": "Group outputs into a folder per conversion"
 }

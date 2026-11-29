@@ -151,6 +151,7 @@ export function mockSettings(): SettingsDTO {
     checkUpgradeAtStartup: false,
     copyFilesInClipboardAfterConversion: false,
     hardwareAccelerationMode: 'Off',
+    groupOutputsIntoRunFolder: true,
     presets: [
       {
         fullName: 'To Mp3',

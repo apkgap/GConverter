@@ -119,6 +119,25 @@ Full toolchain/version tables: [`docs/BUILD_PROCESS.md`](docs/BUILD_PROCESS.md).
    `gconverter.exe --settings` and press **Register context menu**.
 4. Right-click files → **GConverter** → pick a preset. Done.
 
+### Output organization
+
+By default every conversion run collects its outputs into a folder named
+`GConverter - <OutputType> - <yyyy-MM-dd HH-mm>` (e.g. `GConverter - Webp - 2026-11-29 04-31`)
+created **next to each source file's directory** — one right-click invocation is one run, so
+files from several folders each get their own group folder, while every output of the run
+(including multi-page PDF pages and ICO frame sets) shares it. The run timestamp is captured
+once per invocation, never per file. Turn it off with **Settings → Application →
+"Group outputs into a folder per conversion"** to get the classic layout (outputs next to the
+inputs).
+
+**Skip rule (power-user templates win):** a preset is only wrapped when its output file name
+template keeps the output beside the input. Presets whose template contains a folder-producing
+token — `(path)`/`(p)` with extra path text, `(d0…dN)` ancestors, or the `(p:d)`/`(p:music)`/
+`(p:v)`/`(p:pictures)` special-folder family (like the shipped "DVD Extraction" presets) — or
+that otherwise render to a different directory, write exactly where the template says.
+Filename-only customizations (`(p)(f)-small`, `(p)(f) (720p)`, the `(n:i) of (n:c)` page
+counter) still group. Harnesses can force the behavior with `GCONVERTER_GROUP_OUTPUTS=0|1`.
+
 ## Building from source
 
 ```

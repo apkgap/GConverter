@@ -108,6 +108,9 @@ type behavior struct {
 	userStates []string      // staged user states reported during Convert
 	canceled   atomic.Bool
 	started    atomic.Bool
+	// slots > 1 makes Prepare report several output slots (multi-page PDF / ICO frame set
+	// shape) so the grouping tests can assert every slot lands inside the run folder.
+	slots int
 
 	// B1 batch-fan seams (engine tests): when batchKey is non-empty the fake declares itself
 	// batchable and the engine groups jobs sharing that key into one group.
@@ -127,6 +130,9 @@ func (c *fakeConverter) Name() string { return c.b.name }
 func (c *fakeConverter) Prepare(ctx context.Context, job *domain.Job) (int, error) {
 	if c.b.prepareErr != nil {
 		return 0, c.b.prepareErr
+	}
+	if c.b.slots > 1 {
+		return c.b.slots, nil
 	}
 	return 1, nil
 }
@@ -166,6 +172,15 @@ func (c *fakeConverter) Convert(ctx context.Context, job *domain.Job) error {
 		return c.b.failWith
 	}
 	if c.b.outputFile {
+		if c.b.slots > 1 {
+			// Multi-slot converters fill every assigned slot (like the PDF/ICO paths).
+			for _, out := range job.OutputPaths {
+				if err := os.WriteFile(out, c.b.contents, 0o644); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
 		if err := os.WriteFile(job.OutputPath(), c.b.contents, 0o644); err != nil {
 			return err
 		}

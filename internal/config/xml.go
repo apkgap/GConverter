@@ -72,6 +72,14 @@ type wireSettings struct {
 	CheckUpgradeAtStartup                             *bool                     `xml:"CheckUpgradeAtStartup"`
 	CopyFilesInClipboardAfterConversion               *bool                     `xml:"CopyFilesInClipboardAfterConversion"`
 	HardwareAccelerationMode                          *domain.HardwareAccelMode `xml:"HardwareAccelerationMode"`
+	// GroupOutputsIntoRunFolder is the additive GConverter setting (docs live in
+	// internal/domain/settings.go + README "Output organization"). Pointer = three-state:
+	// nil (element absent, e.g. every legacy-written Settings.user.xml) defaults the feature to
+	// ON (user decision), while an explicit true/false survives round-trips. EncodeSettings
+	// writes the element ONLY for the non-default value (false = legacy co-located behavior),
+	// so documents that keep the ON default stay byte-identical to the pre-feature shape —
+	// the legacy C# app can still read every file we save with the feature left ON.
+	GroupOutputsIntoRunFolder *bool `xml:"GroupOutputsIntoRunFolder,omitempty"`
 }
 
 // wirePresets is the import/export document (docs/02 § 2.7): root <Presets>, NO
@@ -125,6 +133,15 @@ func DecodeSettings(data []byte) (*domain.Settings, error) {
 	if w.HardwareAccelerationMode != nil {
 		s.HardwareAccelerationMode = *w.HardwareAccelerationMode
 	}
+	// Grouping defaults: an absent GroupOutputsIntoRunFolder element (every pre-feature document,
+	// including the byte-frozen Settings.default.xml catalog) means the feature is ON — the user
+	// decision "ค่า default". An explicit value (written by a save after toggling the checkbox OFF
+	// or back ON) is honored verbatim.
+	group := true
+	if w.GroupOutputsIntoRunFolder != nil {
+		group = *w.GroupOutputsIntoRunFolder
+	}
+	s.GroupOutputsIntoRunFolder = group
 
 	s.Presets = make([]*domain.Preset, 0, len(w.Presets))
 	for i := range w.Presets {
@@ -273,6 +290,13 @@ func EncodeSettings(s *domain.Settings) ([]byte, error) {
 		CheckUpgradeAtStartup:                             &check,
 		CopyFilesInClipboardAfterConversion:               &clip,
 		HardwareAccelerationMode:                          &hw,
+	}
+	// Minimal-delta persistence (see the wireSettings field comment): the element is written only
+	// when the user turned grouping OFF, so default-ON documents keep the exact pre-feature byte
+	// shape and stay readable by the legacy app.
+	if !s.GroupOutputsIntoRunFolder {
+		grp := false
+		w.GroupOutputsIntoRunFolder = &grp
 	}
 	w.Presets = make([]wirePreset, 0, len(s.Presets))
 	for _, p := range s.Presets {

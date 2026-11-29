@@ -19,6 +19,21 @@ type Settings struct {
 	CheckUpgradeAtStartup                             bool              `xml:"CheckUpgradeAtStartup"       json:"checkUpgradeAtStartup"`
 	CopyFilesInClipboardAfterConversion               bool              `xml:"CopyFilesInClipboardAfterConversion" json:"copyFilesInClipboardAfterConversion"`
 	HardwareAccelerationMode                          HardwareAccelMode `xml:"HardwareAccelerationMode" json:"hardwareAccelerationMode"`
+
+	// GroupOutputsIntoRunFolder is the ONE additive (GConverter-native) field: when true, every
+	// conversion run collects its outputs into a folder named "GConverter - <OutputType> -
+	// <yyyy-MM-dd HH-mm>" created NEXT TO EACH SOURCE FILE's directory (one folder per source
+	// dir, one shared run timestamp per EnqueueBatch call). Presets whose output-file-name
+	// template redirects output away from the input directory (folder-producing tokens such as
+	// (p:d)-family, (path), (dN) or a literal sub-folder) are NOT wrapped — the user's template
+	// wins (skip rule, documented in internal/engine/grouping.go and README).
+	//
+	// Default is ON for real users: config.DecodeSettings treats an ABSENT attribute as true
+	// (legacy C# never had this member; existing Settings.user.xml files must not regress to the
+	// old layout when opened by this build). The Go zero value stays false on purpose so
+	// code-built Settings (unit-test harnesses, chained-job fixtures) keep the legacy
+	// co-located behavior unless they opt in. Explicit "false" in the XML is preserved.
+	GroupOutputsIntoRunFolder bool `xml:"GroupOutputsIntoRunFolder,attr,omitempty" json:"groupOutputsIntoRunFolder"`
 }
 
 // DefaultSettingsDocument is what a first run looks like before the catalog is applied.

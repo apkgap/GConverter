@@ -65,6 +65,11 @@ export interface SettingsDTO {
   maximumNumberOfSimultaneousConversions: number; presets: PresetDTO[];
   checkUpgradeAtStartup: boolean; copyFilesInClipboardAfterConversion: boolean;
   hardwareAccelerationMode: HardwareAccelMode;
+  // GConverter addition (backend default ON — the Go decoder treats an absent XML element as
+  // true). When enabled, each conversion run collects its outputs into a
+  // "GConverter - <OutputType> - <yyyy-MM-dd HH-mm>" folder next to every source directory;
+  // presets whose template redirects the output elsewhere are left alone (skip rule).
+  groupOutputsIntoRunFolder: boolean;
 }
 
 // ---------------------------------------------------------------------------

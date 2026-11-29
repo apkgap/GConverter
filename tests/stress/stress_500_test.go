@@ -56,6 +56,12 @@ func mustStressEnv(t *testing.T) {
 	if os.Getenv("FC_QA_STRESS") != "1" {
 		t.Skip("FC_QA_STRESS != 1 — long real-exe stress gate (run scripts/run-stress-500.ps1)")
 	}
+	// The 550-file suite asserts CO-LOCATED outputs (OutputFor(p) = sibling of the input) and the
+	// _TEMP/archive semantics of the legacy layout, so the per-run grouping folder
+	// (internal/engine/grouping.go, default ON for real users) must be forced OFF for every
+	// scenario that calls this gate — the documented GCONVERTER_GROUP_OUTPUTS=0 harness seam.
+	// t.Setenv also flows into launched children (childEnv re-asserts it defensively).
+	t.Setenv("GCONVERTER_GROUP_OUTPUTS", "0")
 }
 
 func TestStress550ToWebp(t *testing.T) {

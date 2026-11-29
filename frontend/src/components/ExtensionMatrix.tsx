@@ -6,6 +6,7 @@
 // legacy tooltip (ExtensionDTO.error from GetExtensionMatrix).
 
 import { useEffect, useMemo, useState } from 'react';
+import { Check } from 'lucide-react';
 import type { ExtensionCategoryDTO, OutputType } from '../types/domain';
 import { CompatibleInputExtensions } from '../types/domain';
 import { api } from '../lib/wails';
@@ -74,15 +75,15 @@ export function ExtensionMatrix(props: ExtensionMatrixProps): JSX.Element {
   }, [cached, fallback, outputType]);
 
   return (
-    <div className="space-y-3">
+    <div className="divide-y divide-fc-controlBorder">
       {categories.map((cat) => {
         const members = cat.extensions.map((e) => e.name);
         const checkedCount = members.filter((m) => checkedExtensions.has(m)).length;
         const all = members.length > 0 && checkedCount === members.length;
         const none = checkedCount === 0;
         return (
-          <div key={cat.name}>
-            <label className="flex items-center gap-2 text-sm font-semibold text-fc-text">
+          <div key={cat.name} className="py-3 first:pt-0 last:pb-0">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-fc-text">
               <input
                 type="checkbox"
                 ref={(el) => {
@@ -91,14 +92,15 @@ export function ExtensionMatrix(props: ExtensionMatrixProps): JSX.Element {
                   }
                 }}
                 checked={all}
+                className="h-4 w-4 shrink-0 accent-fc-main"
                 onChange={() => onToggleCategory(cat.name, !all)}
               />
-              {enumDisplayName('String', cat.name)}
-              <span className="text-xs font-normal text-fc-secondary">
-                ({checkedCount}/{members.length})
+              <span className="min-w-0 break-words">{enumDisplayName('String', cat.name)}</span>
+              <span className="ml-auto shrink-0 rounded bg-fc-tileHover px-1.5 py-0.5 text-xs tabular-nums text-fc-secondary">
+                {checkedCount}/{members.length}
               </span>
             </label>
-            <div className="mt-1 flex flex-wrap gap-1">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {cat.extensions.map((ext) => {
                 const checked = checkedExtensions.has(ext.name);
                 const officeError = ext.error !== '' ? ext.error : '';
@@ -106,6 +108,7 @@ export function ExtensionMatrix(props: ExtensionMatrixProps): JSX.Element {
                   <button
                     key={ext.name}
                     type="button"
+                    aria-pressed={checked}
                     title={
                       officeError !== ''
                         ? officeError
@@ -114,13 +117,14 @@ export function ExtensionMatrix(props: ExtensionMatrixProps): JSX.Element {
                           : t('InputFormats')
                     }
                     onClick={() => onToggle(ext.name, !checked)}
-                    className={`rounded-full border px-2 py-0.5 text-xs transition-colors ${
+                    className={`inline-flex min-h-7 items-center gap-1 rounded-md border px-2 font-mono text-xs transition-colors ${
                       checked
-                        ? 'border-fc-main bg-fc-mainLighter text-fc-mainDarker'
-                        : 'border-fc-controlBorder bg-fc-button text-fc-secondary hover:bg-fc-buttonHover'
+                        ? 'border-blue-300 bg-fc-mainLighter text-blue-800 dark:border-blue-500/60 dark:text-blue-200'
+                        : 'border-fc-controlBorder bg-fc-button text-fc-secondary hover:bg-fc-buttonHover hover:text-fc-text'
                     }`}
                     style={officeError !== '' && !checked ? { color: '#FF4100', borderColor: '#FF4100' } : undefined}
                   >
+                    <span className="grid w-3 place-items-center" aria-hidden="true">{checked && <Check size={11} />}</span>
                     .{ext.name}
                   </button>
                 );
@@ -129,7 +133,6 @@ export function ExtensionMatrix(props: ExtensionMatrixProps): JSX.Element {
           </div>
         );
       })}
-      <div className="text-[11px] italic text-fc-secondary">{t('InputFormats')}</div>
     </div>
   );
 }

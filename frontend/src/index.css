@@ -123,6 +123,79 @@ html.dark {
   resize: vertical;
 }
 
+.fc-presets-viewport {
+  container: fc-presets / inline-size;
+}
+
+.fc-presets-layout {
+  display: grid;
+  align-content: start;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.fc-preset-library {
+  border-bottom: 1px solid rgb(var(--fc-border));
+}
+
+.fc-preset-list {
+  max-height: 15rem;
+}
+
+.fc-preset-editor {
+  container: fc-preset-editor / inline-size;
+}
+
+.fc-preset-inspector {
+  align-items: start;
+}
+
+.fc-preset-inspector fieldset {
+  min-inline-size: 0;
+}
+
+@container fc-presets (min-width: 42rem) {
+  .fc-presets-layout {
+    grid-template-columns: 13.5rem minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+    overflow: hidden;
+  }
+
+  .fc-preset-library {
+    min-height: 0;
+    border-bottom: 0;
+    border-inline-end: 1px solid rgb(var(--fc-border));
+  }
+
+  .fc-preset-list {
+    max-height: none;
+    flex: 1;
+  }
+
+  .fc-preset-editor {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+@container fc-preset-editor (min-width: 22rem) {
+  .fc-preset-identity {
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, 0.55fr);
+  }
+}
+
+@container fc-preset-editor (min-width: 36rem) {
+  .fc-preset-inspector {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .fc-preset-identity,
+  .fc-preset-output {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Crisp Metronic form controls */
 input[type='text'],
 input[type='number'],

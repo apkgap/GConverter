@@ -314,3 +314,118 @@ command-free after the rebuild+re-register.
 - J-2-era note: some intermediate trees may still carry a root `(Default)`="GConverter"; the new
   `IsRegistered` accepts them (repair-friendly) and Register/Sync rewrite them to the MUIVerb-only
   pure-parent shape.
+
+---
+
+# APPENDIX 2026-11-29 (full-menu): the 16-item "cap" DELETED presets — full tree registered again
+
+## 1. Regression (user-visible, confirmed live)
+
+`buildBalancedCompactTree` treated Windows' Win11-NEW-menu display clip (first 16 items of a
+`SubCommands=""` level) as a hard REGISTRATION budget and clipped the catalog: the live HKCU tree
+shipped **12 preset leaves + Configure** against the 76-preset catalog — Scale 75%/25%/720p/1080p,
+Rotate left/right (18 presets), Tempo - Pitch, the DVD/CDA extracts and Ogg/Aac/Avi… were
+unreachable from the right-click menu ENTIRELY, even though the classic "show more options"
+cascade (no item limit) and the original File Converter (161 subkeys, QA_REPORT § 9 G6 + rebrand
+R6 live check) show them all. The cap premise was wrong: shell32 clips the NEW menu's DISPLAY at
+16 items per level; it does not drop registered subkeys, and the classic menu never clips.
+
+## 2. Source change (internal/shell/verbs.go — the only impl file touched)
+
+- `buildBalancedCompactTree`, `countCumulativeNodes` and the `MaxShellSubItems` const are
+  DELETED (no half-measures; nothing referenced them outside `verbs.go` + its tests).
+- New `buildFullMenuTree(parsed)` is the single tree composer used by `BuildVerbTree` for every
+  catalog size: **every preset in the catalog is registered** (dedup on FullName preserved).
+- Ordering, per level, so the Win11 clip keeps the useful subset (package doc rule 3 rewritten):
+  - root: `01_Images`, `02_Video`, `03_Audio`, then `Documents` (single `To Pdf` collapses to a
+    direct leaf → `04_To Pdf`), then every remaining root entry — the `Extract`/`Other` category
+    groups and the catalog folder groups — alphabetically (case-insensitive), `99_ConfigurePresets`
+    LAST;
+  - inside a category group: `categoryPriority` usage order (Images = Webp/Png/Jpg/Gif/Avif at
+    **01–05**, then Ico, then catalog-order rest), then catalog order;
+  - catalog folder presets keep their **verbatim cascades** (`11_Scale 75%\shell\02_To Mp4`,
+    `06_Rotate left\shell\02_Archives\shell\…`) in catalog order.
+- Untouched, by design (B3-era contract): numbered `shell\NN_Name` children + `MUIVerb` labels,
+  `SubCommands=""` on every cascade parent (never a `(Default)` label), `MultiSelectModel=Player`
+  on preset leaves, `Icon=<main exe>,0` gated on `DisplayPresetIcons`, `CommandFlags=0x20`
+  separator on Configure, root = PURE cascade parent with NO root `\command` (reverted hotfix),
+  Settings solely via the `99_ConfigurePresets` `--settings` leaf. `register.go`
+  (Register/Sync/Unregister/IsRegistered) needed no logic change — they consume `BuildVerbTree`.
+
+## 3. Tests
+
+- `verbs_entries_test.go`:
+  - `TestBuildVerbTreeRespects16ItemCap` (the cap pin) DELETED. Replaced by
+    `TestBuildVerbTreeRegistersEveryPresetNoDeletion` (22-preset / 2-folder-group fixture: every
+    preset has a leaf command, exact root-children order, Images 01–05 pins, collapsed single
+    leaves, folder cascades catalog-ordered),
+    `TestBuildVerbTreeRealCatalogAllPresetsRegistered` (embedded 76-preset
+    `assets.SettingsDefaultXML` catalog → 76 preset commands + exact root list `01_Images …
+    12_Tempo - Pitch 99_ConfigurePresets`, Scale 75%/Extract/Tempo cascades pinned), and
+    `TestBuildVerbTreeHundredPresetCatalogNoneDropped` (synthetic 100-preset catalog — nothing
+    silently dropped, Images still leads, Configure still last).
+  - `TestBuildVerbTreeShape` updated to the new numbering (single `To Webp` = collapsed Images →
+    `01_To Webp`, folder cascade after it); `TestRegisterSyncUnregisterCycle` pins `02_Audio` +
+    the new `01_To Png` collapsed leaf. Pure-parent/Extended/Icon/duplicate/legacy-key pins kept.
+  - New shared helpers `childKeys` / `registeredPresets` derive menu order + reachable presets
+    straight from the emitted entries.
+- `registry_real_test.go` (isolated `HKCU\Software\gconverter-tests\run-<rand>` root,
+  self-cleaning): fixture settings grow to 21 presets (4 categories + 2 folder groups + a
+  3-deep `Rotate left/Archives/Sub/To Zip` cascade); NEW real-registry pins — exact
+  `root\shell` child list and `countPresetCommands == 21` (> the retired 16-node budget) — while
+  every no-pollution / separation / cleanup assertion (planted legacy trees, stray root
+  `\command` sweep, sibling snapshot, app-key prune) stays.
+
+## 4. Gate outputs (2026-11-29, all from `file-converter-go/`)
+
+```text
+CGO_ENABLED=0 go vet ./...                            RC=0 (no output)
+go build ./...                                        RC=0 (no output)
+CGO_ENABLED=0 go test -count=1 ./...                  RC=0 — all test-bearing pkgs ok:
+  ok github.com/apkgap/gconverter 0.903s · cmd/shell-launcher 0.351s · internal/clipboard 0.344s
+  internal/config 0.557s · internal/converter 3.704s · internal/diagnostics 6.747s
+  internal/engine 2.579s · internal/ipc 1.158s · internal/mwmanager 1.353s · internal/pathutil 1.414s
+  internal/shell 0.441s · tests/perf 0.450s · tests/stress 0.607s (FC_QA_STRESS unset → skip)
+gofmt -l internal/shell                               → empty
+race: PATH+=C:\Users\akega\tools\w64devkit\bin (gcc 16.2.0) CGO_ENABLED=1
+      go test -race -count=1 ./internal/shell/ ./     RC=0
+  ok github.com/apkgap/gconverter/internal/shell 1.582s · ok github.com/apkgap/gconverter 2.137s
+git -C ../FileConverter status --short                → empty (legacy untouched)
+```
+
+## 5. Live rebuild + re-register + winreg verification
+
+```text
+CGO_ENABLED=0 go build -tags production -trimpath -buildvcs=false -ldflags "-s -w -H windowsgui"
+  build/bin/gconverter.exe   13,775,360 B  sha256 6d1eabd38d28883fba6c948465eeec4e5dc1cb58c14f1039c000cfc842e169dc
+  SUBSYSTEM=2 (GUI) verified via PE header parse; --version rc 0 ("GConverter v2.2 (64 bits)")
+  build/bin/gconverter-launcher.exe NOT rebuilt (launcher untouched)
+gconverter.exe --unregister-shell-extension <build\bin\gconverter.exe>  rc 0
+gconverter.exe --register-shell-extension   <build\bin\gconverter.exe>  rc 0   (same exe-path arg convention as the previous live tree)
+```
+
+python-winreg verification, HKCU `Software\Classes\{*,Directory,Drive}\shell\GConverter`:
+
+```text
+* tree: root\shell children = 01_Images 02_Video 03_Audio 04_To Pdf 05_Extract
+        06_Rotate left 07_Rotate right 08_Scale 1080p 09_Scale 25% 10_Scale 720p
+        11_Scale 75% 12_Tempo - Pitch 99_ConfigurePresets          (13 groups, 0 clipped)
+preset leaf command keys = 76  (+ 99_ConfigurePresets --settings = 77 command keys)  [was 12]
+tree subkeys = 178 (vs 34 capped / 161 pre-rebrand classic)
+sample restored paths: 11_Scale 75%\shell\02_To Mp4\command =
+  "\"…build\bin\gconverter-launcher.exe\" --conversion-preset \"Scale 75%/To Mp4\" \"%1\""
+  05_Extract\shell\01_Extract DVD to Mp4, 12_Tempo - Pitch\shell\01_To Mp3 (25% slower)  [all present]
+root \command child ABSENT ×3 classes (pure cascade parent); Directory/Drive trees present,
+  Extended keyword intact; Images leads with 01_To Webp…05_To Avif (new-menu clip subset)
+HKCU\Software\GConverter Path = …build\bin\gconverter.exe (unchanged convention)
+explorer restarted (taskkill /f /im explorer.exe + start explorer.exe)
+```
+
+## 6. Supersessions
+
+- This appendix SUPERSEDES § 1 row 2 and § 2 ("16-item balanced compaction KEPT") of the main
+  log: the compaction was NOT a fix — the 16 limit is a Win11-new-menu display clip only, and the
+  budget DELETED presets. Everything else (numbered MUIVerb modernization, pure-parent root,
+  separation/migration rules, B3-era shape decisions J-1/J-3) stands.
+- PROGRESS.md: S-2's "cap-safe" rationale for keeping the shape is amended — shape kept, cap
+  removed; roster row `full-menu-tree-regression-fix` records this pass.

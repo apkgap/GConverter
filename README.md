@@ -1,5 +1,11 @@
 # GConverter
 
+[![Go 1.22+](https://img.shields.io/badge/Go-1.22%2B-007D9C?style=flat&logo=go&logoColor=white)](https://go.dev/)
+[![Wails v2](https://img.shields.io/badge/Wails-v2-BA3147?style=flat)](https://wails.io/)
+[![React 18](https://img.shields.io/badge/React-18-61DAFB?style=flat&logo=react&logoColor=61DAFB)](https://react.dev/)
+[![TypeScript 5.6](https://img.shields.io/badge/TypeScript-5.6-3178C6?style=flat&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Tailwind CSS 3](https://img.shields.io/badge/Tailwind%20CSS-3-0E7490?style=flat&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+
 A modernized port of **File Converter** to **Go + Wails v2 + React**, for Windows 10/11 x64.
 Convert images, audio, video, PDFs, Office documents and more straight from the Explorer
 right-click menu — including 500+ file batches in one queue.

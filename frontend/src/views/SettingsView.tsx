@@ -10,7 +10,7 @@
 // "close without save", with the VM-staleness bug fixed by always rebuilding the draft).
 
 import { useEffect, useMemo, useState } from 'react';
-import { Copy, Download, FolderPlus, Play, Save, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, Copy, Download, FolderPlus, Plus, Save, Trash2, Upload } from 'lucide-react';
 import {
   useSettingsStore,
   directChildFolders,
@@ -81,10 +81,9 @@ export function SettingsView(): JSX.Element {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col p-5">
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-fc-tileBorder bg-fc-background shadow-kt-card">
-        {/* Metronic Line Tabs */}
-        <div className="flex items-center gap-6 border-b border-fc-tileBorder px-5">
+    <div className="flex h-full min-h-0 flex-col p-3 lg:p-5">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-fc-controlBorder bg-fc-background">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-5 border-b border-fc-controlBorder px-4">
           {(
             [
               ['presets', t('ConversionPresets')],
@@ -95,10 +94,11 @@ export function SettingsView(): JSX.Element {
             <button
               key={tab}
               type="button"
+              aria-pressed={activeTab === tab}
               onClick={() => setActiveTab(tab)}
               className={`border-b-2 py-3 text-[13px] font-semibold transition-colors ${
                 activeTab === tab
-                  ? 'border-fc-main text-fc-main'
+                  ? 'border-fc-main text-blue-700 dark:text-blue-300'
                   : 'border-transparent text-fc-secondary hover:border-fc-controlBorder hover:text-fc-text'
               }`}
             >
@@ -113,16 +113,16 @@ export function SettingsView(): JSX.Element {
           </div>
         )}
 
-        <div className="fc-scroll min-h-0 flex-1 overflow-y-auto p-5">
+        <div className={activeTab === 'presets' ? 'fc-presets-viewport min-h-0 flex-1' : 'fc-scroll min-h-0 flex-1 overflow-y-auto p-5'}>
           {activeTab === 'presets' && <PresetsTab />}
           {activeTab === 'application' && <ApplicationTab />}
           {activeTab === 'about' && <AboutTab />}
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-fc-tileBorder bg-fc-window/50 px-5 py-3">
+        <div className="flex items-center justify-end gap-2.5 border-t border-fc-controlBorder bg-fc-background px-4 py-2.5">
           {settings !== null && dirty && (
             <span className="mr-auto inline-flex items-center gap-1.5 rounded-md bg-[#FFF8DD] px-2.5 py-1 text-xs font-semibold text-[#926000] dark:bg-[#F6C000]/15 dark:text-[#F6C000]">
-              Unsaved changes
+              {t('UnsavedChanges')}
             </span>
           )}
           <button
@@ -170,17 +170,19 @@ function PresetsTab(): JSX.Element {
       : undefined;
   const selectedFolder = selection !== null && selection.kind === 'folder' ? selection.path : null;
 
-  // XML import/export path fields: Wails v2.10.2's runtime exposes NO file dialogs (verified
-  // against the module-cache wrapper exports), so the bound ImportPresets/ExportPresets methods
-  // take explicit paths typed here (legacy OpenFileDialog/SaveFileDialog titles as placeholders).
   return (
-    <div className="flex h-full min-h-0 gap-4">
-      <div className="flex w-72 shrink-0 flex-col">
-        <div className="mb-2 flex flex-wrap gap-1">
+    <div className="fc-presets-layout fc-scroll">
+      <aside className="fc-preset-library flex min-w-0 flex-col bg-fc-window">
+        <div className="flex items-center justify-between gap-2 border-b border-fc-controlBorder px-3 py-2.5">
+          <h2 className="text-sm font-semibold">{t('ConversionPresets')}</h2>
+          <span className="rounded bg-fc-tileHover px-1.5 py-0.5 text-xs tabular-nums text-fc-secondary">{presets.length}</span>
+        </div>
+        <div className="flex flex-wrap gap-1 px-2 py-2">
           <ToolButton
             title={t('AddNewPreset')}
             label={t('AddNewPreset')}
-            icon={<Play size={14} />}
+            icon={<Plus size={15} />}
+            primary
             onClick={() =>
               void addPreset(
                 selectedFolder ?? fullNameParts(selectedPreset?.fullName ?? '').parent,
@@ -191,6 +193,7 @@ function PresetsTab(): JSX.Element {
           <ToolButton
             title={t('CreateANewFolder')}
             label={t('CreateANewFolder')}
+            iconOnly
             icon={<FolderPlus size={14} />}
             onClick={() =>
               void addFolder(
@@ -202,6 +205,7 @@ function PresetsTab(): JSX.Element {
           <ToolButton
             title={t('DuplicatePreset')}
             label={t('DuplicatePreset')}
+            iconOnly
             icon={<Copy size={14} />}
             disabled={selectedPreset === undefined}
             onClick={() => selectedPreset !== undefined && void duplicatePreset(selectedPreset.fullName)}
@@ -209,61 +213,71 @@ function PresetsTab(): JSX.Element {
           <ToolButton
             title={t('RemoveSelectedPreset')}
             label={t('RemoveSelectedPreset')}
+            iconOnly
             icon={<Trash2 size={14} />}
             disabled={selection === null}
             onClick={() => selection !== null && void deletePreset(selection.path)}
           />
-          <ToolButton
-            title={t('ImportPresets')}
-            label={t('ImportPresets')}
-            icon={<Upload size={14} />}
-            onClick={() => {
-              if (importPath !== '') {
-                void importPresets(importPath).then((n) => setFeedback(`+${n}`));
-              }
-            }}
-          />
-          <ToolButton
-            title={t('ExportSelectedPresets')}
-            label={t('ExportSelectedPresets')}
-            icon={<Download size={14} />}
-            disabled={selection === null || exportPath === ''}
-            onClick={() => {
-              if (exportPath !== '' && selection !== null) {
-                const names =
-                  selection.kind === 'preset'
-                    ? [selection.path]
-                    : presets.filter((p) => p.fullName.startsWith(`${selection.path}/`)).map((p) => p.fullName);
-                void exportPresets(exportPath, names).then((n) => setFeedback(`→ ${n}`));
-              }
-            }}
-          />
         </div>
-        <input
-          aria-label={t('ImportXMLPath')}
-          placeholder="C:\\…\\presets.xml"
-          value={importPath}
-          onChange={(e) => setImportPath(e.target.value)}
-          className="fc-input mb-1 w-full rounded border border-fc-controlBorder bg-fc-button px-2 py-1 text-xs"
-          dir="ltr"
-        />
-        <input
-          aria-label={t('ExportXMLPath')}
-          placeholder="C:\\…\\export.xml"
-          value={exportPath}
-          onChange={(e) => setExportPath(e.target.value)}
-          className="fc-input mb-1 w-full rounded border border-fc-controlBorder bg-fc-button px-2 py-1 text-xs"
-          dir="ltr"
-        />
-        {feedback !== '' && <div className="text-xs text-fc-secondary">{feedback} presets</div>}
-        <div className="fc-scroll mt-2 min-h-0 flex-1 overflow-y-auto rounded border border-fc-controlBorder bg-fc-background p-1">
+        <div className="fc-preset-list fc-scroll min-h-0 overflow-y-auto px-2 pb-2">
           <PresetTree presets={presets} />
         </div>
-      </div>
+        <details className="group shrink-0 border-t border-fc-controlBorder">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-xs font-medium text-fc-text hover:bg-fc-tileHover">
+            <ChevronDown size={14} className="-rotate-90 group-open:rotate-0" aria-hidden="true" />
+            {t('ImportPresets')} / {t('ExportSelectedPresets')} XML
+          </summary>
+          <div className="space-y-2 px-3 pb-3">
+            <div className="flex gap-1.5">
+              <input
+                aria-label={t('ImportXMLPath')}
+                placeholder="presets.xml"
+                value={importPath}
+                onChange={(event) => setImportPath(event.target.value)}
+                className="fc-input min-w-0 flex-1 rounded-md border border-fc-controlBorder bg-fc-button px-2 text-xs"
+                dir="ltr"
+              />
+              <ToolButton
+                title={t('ImportPresets')}
+                label={t('ImportPresets')}
+                icon={<Upload size={14} />}
+                iconOnly
+                disabled={importPath.trim() === ''}
+                onClick={() => void importPresets(importPath).then((count) => setFeedback(`+${count}`))}
+              />
+            </div>
+            <div className="flex gap-1.5">
+              <input
+                aria-label={t('ExportXMLPath')}
+                placeholder="export.xml"
+                value={exportPath}
+                onChange={(event) => setExportPath(event.target.value)}
+                className="fc-input min-w-0 flex-1 rounded-md border border-fc-controlBorder bg-fc-button px-2 text-xs"
+                dir="ltr"
+              />
+              <ToolButton
+                title={t('ExportSelectedPresets')}
+                label={t('ExportSelectedPresets')}
+                icon={<Download size={14} />}
+                iconOnly
+                disabled={selection === null || exportPath.trim() === ''}
+                onClick={() => {
+                  if (selection === null) return;
+                  const names = selection.kind === 'preset'
+                    ? [selection.path]
+                    : presets.filter((item) => item.fullName.startsWith(`${selection.path}/`)).map((item) => item.fullName);
+                  void exportPresets(exportPath, names).then((count) => setFeedback(`→ ${count}`));
+                }}
+              />
+            </div>
+            {feedback !== '' && <p role="status" className="text-xs tabular-nums text-fc-secondary">{feedback}</p>}
+          </div>
+        </details>
+      </aside>
 
-      <div className="fc-scroll min-h-0 flex-1 overflow-y-auto rounded border border-fc-controlBorder bg-fc-background p-4">
+      <div className="fc-preset-editor fc-scroll min-w-0">
         {selection === null && (
-          <div className="flex h-full items-center justify-center text-sm italic text-fc-secondary">
+          <div className="flex min-h-36 items-center justify-center text-sm text-fc-secondary">
             {t('NoPresetSelected')}
           </div>
         )}
@@ -280,17 +294,24 @@ function ToolButton(props: {
   icon: JSX.Element;
   onClick: () => void;
   disabled?: boolean;
+  iconOnly?: boolean;
+  primary?: boolean;
 }): JSX.Element {
   return (
     <button
       type="button"
       title={props.title}
+      aria-label={props.label}
       onClick={props.onClick}
       disabled={props.disabled}
-      className="flex items-center gap-1 rounded border border-fc-controlBorder bg-fc-button px-2 py-1 text-xs hover:bg-fc-buttonHover disabled:opacity-40"
+      className={`inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 ${props.iconOnly ? 'w-7' : 'px-2'} ${
+        props.primary
+          ? 'border-transparent bg-fc-mainDark text-white hover:bg-blue-800'
+          : 'border-fc-controlBorder bg-fc-button text-fc-text hover:bg-fc-buttonHover'
+      }`}
     >
-      {props.icon}
-      <span className="max-w-28 truncate">{props.label}</span>
+      <span aria-hidden="true">{props.icon}</span>
+      {!props.iconOnly && <span>{props.label}</span>}
     </button>
   );
 }
@@ -322,7 +343,7 @@ function FolderInspector({ folderPath, presets }: { folderPath: string; presets:
   };
 
   return (
-    <fieldset className="max-w-md rounded border border-fc-controlBorder p-3">
+    <fieldset className="m-3 min-w-0 max-w-md rounded-lg border border-fc-controlBorder p-3">
       <legend className="px-1 text-sm font-bold">{t('PresetFolder')}</legend>
       <label className="block text-sm">
         {t('PresetFolderName')}
@@ -444,29 +465,29 @@ function PresetInspector({ preset, presets }: { preset: PresetDTO; presets: read
   };
 
   return (
-    <div className="grid grid-cols-[1.4fr_1fr] gap-4">
-      <div className="space-y-4">
-        <label className="block text-sm">
+    <div className="fc-preset-inspector grid gap-3 p-3 lg:p-4">
+      <div className="fc-preset-identity grid min-w-0 gap-3 rounded-lg border border-fc-controlBorder bg-fc-window p-3">
+        <label className="block min-w-0 text-xs font-semibold">
           {t('PresetName')}
           <input
             value={nameDraft}
             onChange={(e) => setNameDraft(e.target.value)}
             onBlur={commitRename}
             onKeyDown={(e) => e.key === 'Enter' && commitRename()}
-            className={`mt-1 w-full rounded border px-2 py-1 ${
+            className={`fc-input mt-1 h-9 w-full min-w-0 rounded-md border px-2.5 text-sm font-normal ${
               nameError !== '' ? 'border-fc-error bg-fc-errorBg' : 'border-fc-controlBorder bg-fc-button'
             }`}
           />
           {nameError !== '' && <span className="mt-0.5 block text-xs text-fc-error">{nameError}</span>}
         </label>
 
-        <fieldset className="rounded border border-fc-controlBorder p-3">
-          <legend className="px-1 text-sm font-bold">{t('OutputFormat')}</legend>
+        <label className="block min-w-0 text-xs font-semibold">
+          {t('OutputFormat')}
           {/* 17 real output types incl. Avif — the fixed legacy ComboBox (docs/03 § 4.3). */}
           <select
             value={OUTPUT_SELECTOR_ORDER.includes(preset.outputType) ? preset.outputType : ''}
             onChange={(e) => onOutputTypeChange(e.target.value as OutputType)}
-            className="fc-select w-full rounded border border-fc-controlBorder bg-fc-button px-2 py-1 text-sm"
+            className="fc-select mt-1 h-9 w-full min-w-0 rounded-md border border-fc-controlBorder bg-fc-button px-2.5 text-sm font-normal"
           >
             <option value="" disabled>
               {preset.outputType}
@@ -481,67 +502,69 @@ function PresetInspector({ preset, presets }: { preset: PresetDTO; presets: read
               </optgroup>
             ))}
           </select>
-          {preset.outputType !== 'None' && (
-            <div className="mt-3 space-y-3">
-              <OutputTypeMatrix preset={preset} onChange={patch} />
-            </div>
-          )}
-        </fieldset>
+        </label>
+      </div>
 
-        <fieldset className="rounded border border-fc-controlBorder p-3">
-          <legend className="px-1 text-sm font-bold">{t('FileNameTemplate')}</legend>
+      {preset.outputType !== 'None' && (
+        <section className="fc-preset-encoding min-w-0 rounded-lg border border-fc-controlBorder p-3">
+          <h2 className="mb-3 text-sm font-semibold">{t('EncodingSettings')}</h2>
+          <OutputTypeMatrix preset={preset} onChange={patch} />
+        </section>
+      )}
+
+      <section className="fc-preset-inputs min-w-0 rounded-lg border border-fc-controlBorder p-3">
+        <h2 className="mb-3 text-sm font-semibold">{t('InputFormats')}</h2>
+        <ExtensionMatrix
+          outputType={preset.outputType}
+          checkedExtensions={checkedSet}
+          onToggle={onToggleExtension}
+          onToggleCategory={onToggleCategory}
+        />
+      </section>
+
+      <section className="fc-preset-output min-w-0 rounded-lg border border-fc-controlBorder p-3">
+        <label className="block text-sm font-semibold">
+          {t('FileNameTemplate')}
           <input
             value={preset.outputFileNameTemplate}
             onChange={(e) => patch({ outputFileNameTemplate: e.target.value })}
             title={t('OutputFilePathTemplateHelp')}
-            className="fc-input mt-1 w-full rounded border border-fc-controlBorder bg-fc-button px-2 py-1 font-mono text-sm"
+            className="fc-input mt-1 h-9 w-full min-w-0 rounded-md border border-fc-controlBorder bg-fc-button px-2.5 font-mono text-sm font-normal"
             dir="ltr"
           />
-          {templateError !== '' && <div className="mt-1 text-xs text-fc-error">{templateError}</div>}
-          <div className="mt-2 flex flex-wrap gap-1">
-            {TEMPLATE_TOKENS.map((tok) => (
-              <button
-                key={tok}
-                type="button"
-                onClick={() => insertToken(tok)}
-                className="rounded border border-fc-controlBorder bg-fc-mainLighter px-1.5 py-0.5 font-mono text-[11px] text-fc-mainDarker hover:bg-fc-mainLight"
-                title={tok}
-                dir="ltr"
-              >
-                {tok}
-              </button>
-            ))}
-          </div>
-          <div className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-fc-secondary">
-            <span>{t('InputExample')}</span>
-            <span className="break-all font-mono" dir="ltr">
-              {t('OutputFileNameTemplateSample')}
-            </span>
-            <span>{t('OutputExample')}</span>
-            <span className="break-all font-mono" dir="ltr">
-              {preview}
-            </span>
-          </div>
-        </fieldset>
-      </div>
-
-      <div className="space-y-4">
-        <fieldset className="rounded border border-fc-controlBorder p-3">
-          <legend className="px-1 text-sm font-bold">{t('InputFormats')}</legend>
-          <ExtensionMatrix
-            outputType={preset.outputType}
-            checkedExtensions={checkedSet}
-            onToggle={onToggleExtension}
-            onToggleCategory={onToggleCategory}
-          />
-        </fieldset>
-        <fieldset className="rounded border border-fc-controlBorder p-3">
-          <legend className="px-1 text-sm font-bold">{t('ActionWhenConversionSucceedTitle')}</legend>
+        </label>
+        {templateError !== '' && <div className="mt-1 text-xs text-fc-error">{templateError}</div>}
+        <div className="mt-2 flex flex-wrap gap-1">
+          {TEMPLATE_TOKENS.map((tok) => (
+            <button
+              key={tok}
+              type="button"
+              onClick={() => insertToken(tok)}
+              className="rounded border border-fc-controlBorder bg-fc-mainLighter px-1.5 py-0.5 font-mono text-[11px] text-blue-700 hover:bg-fc-buttonHover dark:text-blue-300"
+              title={tok}
+              dir="ltr"
+            >
+              {tok}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-fc-secondary">
+          <span>{t('InputExample')}</span>
+          <span className="break-all font-mono" dir="ltr">
+            {t('OutputFileNameTemplateSample')}
+          </span>
+          <span>{t('OutputExample')}</span>
+          <span className="break-all font-mono" dir="ltr">
+            {preview}
+          </span>
+        </div>
+        <label className="mt-4 block border-t border-fc-controlBorder pt-3 text-sm font-semibold">
+          {t('ActionWhenConversionSucceedTitle')}
           <select
             title={t('ActionWhenConversionSucceedDescription')}
             value={preset.inputPostConversionAction}
             onChange={(e) => patch({ inputPostConversionAction: e.target.value as InputPostConversionAction })}
-            className="fc-select mt-1 w-full rounded border border-fc-controlBorder bg-fc-button px-2 py-1 text-sm"
+            className="fc-select mt-1 h-9 w-full min-w-0 rounded-md border border-fc-controlBorder bg-fc-button px-2.5 text-sm font-normal"
           >
             {POST_CONVERSION_ACTIONS.map((action) => (
               <option key={action} value={action}>
@@ -549,9 +572,9 @@ function PresetInspector({ preset, presets }: { preset: PresetDTO; presets: read
               </option>
             ))}
           </select>
-          <p className="mt-1 text-[11px] text-fc-secondary">{t('ActionWhenConversionSucceedDescription')}</p>
-        </fieldset>
-      </div>
+        </label>
+        <p className="mt-1 text-xs text-fc-secondary">{t('ActionWhenConversionSucceedDescription')}</p>
+      </section>
     </div>
   );
 }

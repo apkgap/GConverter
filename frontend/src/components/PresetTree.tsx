@@ -270,10 +270,10 @@ export function PresetTree({ presets }: PresetTreeProps): JSX.Element {
             onDragLeave={() => setHover((h) => (h !== null && h.path === node.path ? null : h))}
             onDrop={(e) => nodeDrop(node, e)}
             onClick={() => select({ kind: node.kind, path: node.path })}
-            className={`flex cursor-pointer select-none items-center gap-1 rounded border px-1 py-0.5 hover:bg-fc-tileHover ${borderClass(node)} ${
-              selected ? 'bg-fc-buttonHover' : ''
+            className={`flex min-h-8 cursor-pointer select-none items-center gap-1.5 rounded-md border px-1.5 py-1 text-[13px] hover:bg-fc-tileHover ${borderClass(node)} ${
+              selected ? 'bg-fc-mainLighter font-medium text-blue-800 hover:bg-fc-mainLighter dark:text-blue-200' : ''
             }`}
-            style={{ paddingLeft: 4 + node.depth * 16 }}
+            style={{ paddingInlineStart: 6 + node.depth * 14 }}
             title={node.path}
           >
             {isFolder ? (
@@ -298,11 +298,11 @@ export function PresetTree({ presets }: PresetTreeProps): JSX.Element {
               </>
             ) : (
               <>
-                <span className="w-3.5 shrink-0" />
+                <span className="w-3.5 shrink-0" aria-hidden="true" />
                 <FileText size={14} className="shrink-0 text-fc-secondary" />
                 <span className="truncate">{node.preset?.shortName ?? node.path}</span>
                 {node.preset?.isDefaultSettings === true && (
-                  <span className="ml-1 shrink-0 rounded bg-black/5 px-1 text-[10px] text-fc-secondary">{t('DefaultPresetTag')}</span>
+                  <span className="ml-auto shrink-0 rounded bg-fc-tileHover px-1.5 text-[10px] font-normal text-fc-secondary">{t('DefaultPresetTag')}</span>
                 )}
               </>
             )}

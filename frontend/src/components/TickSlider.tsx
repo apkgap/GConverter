@@ -51,9 +51,9 @@ export function TickSlider(props: TickSliderProps): JSX.Element {
 
   return (
     <div className="select-none">
-      <div className="relative h-6">
+      <div className="relative h-6 rounded focus-within:ring-2 focus-within:ring-fc-main/70">
         {/* track */}
-        <div className="absolute left-0 right-0 top-1/2 h-1.5 -translate-y-1/2 rounded bg-black/10" />
+        <div className="absolute left-0 right-0 top-1/2 h-1.5 -translate-y-1/2 rounded bg-fc-controlBorder" />
         {/* recommended band (blue) */}
         {band !== null && positions.bandStart !== null && positions.bandEnd !== null && (
           <div
@@ -71,7 +71,7 @@ export function TickSlider(props: TickSliderProps): JSX.Element {
         {positions.ticks.map((p) => (
           <div
             key={p}
-            className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-black/30"
+            className="absolute top-1/2 h-3 w-px -translate-y-1/2 bg-fc-secondary/50"
             style={{ left: `${p}%` }}
           />
         ))}
@@ -93,7 +93,7 @@ export function TickSlider(props: TickSliderProps): JSX.Element {
       </div>
       <div className="flex items-baseline justify-between text-xs text-fc-secondary">
         <span>{format(min)}</span>
-        <span className="font-semibold tabular-nums text-fc-mainDarker">{format(value)}</span>
+        <span className="font-semibold tabular-nums text-fc-text">{format(value)}</span>
         <span>{format(max)}</span>
       </div>
       {band !== null && (

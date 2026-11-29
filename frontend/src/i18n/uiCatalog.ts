@@ -1,4 +1,6 @@
 export const UI_STRINGS = {
+  EncodingSettings: { en: "Encoding settings", th: "การตั้งค่าการเข้ารหัส" },
+  UnsavedChanges: { en: "Unsaved changes", th: "ยังไม่ได้บันทึก" },
   Workspace: { en: "Workspace", th: "พื้นที่ทำงาน" },
   System: { en: "System", th: "ระบบ" },
   MainNavigation: { en: "Main navigation", th: "เมนูหลัก" },

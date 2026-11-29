@@ -10,16 +10,23 @@
 //     flyout show nothing and was REVERSED). Settings is reachable through the
 //     99_ConfigurePresets leaf, which carries --settings.
 //  2. Every child item under a cascading parent MUST live under .\shell\<OrderedKey>.
-//  3. Windows shell32.dll enforces a HARD CUMULATIVE LIMIT of 16 total sub-items (submenu
-//     headers + leaf commands combined) beneath any single static SubCommands="" root!
-//     Items #17+ are silently dropped by File Explorer. BuildVerbTree therefore enforces a
-//     strict <= 16 cumulative node budget: when a catalog has <= 16 total nodes, every preset
-//     renders verbatim; when it exceeds 16, presets are balanced across Images, Video, Audio,
-//     Documents (To Pdf), and Configure presets... so every media type is always visible.
+//  3. Windows 11's NEW context menu only DISPLAYS the first 16 items of a static SubCommands
+//     cascade — it is a display clip, NOT a registration budget. The classic "show more options"
+//     cascade has no item limit, and the original File Converter always registered the FULL
+//     preset tree (161 subkeys; QA_REPORT G6/R6). The former buildBalancedCompactTree treated
+//     the 16 as a hard cap and DELETED presets (live regression 2026-11-29: a 76-preset catalog
+//     shipped only 12 presets + Configure — Scale/Rotate/Tempo-Pitch/DVD-CDA/Ogg/Aac/Avi…
+//     unreachable from the right-click menu entirely). That deletion is RETIRED:
+//     BuildVerbTree now registers every preset again and NUMBERS each level so the most-used
+//     entries come first — Images at 01 (Webp/Png/Jpg/Gif/Avif at 01–05 inside it), then Video,
+//     Audio, the single To Pdf leaf, then the Extract/Other category groups and the catalog
+//     folder groups alphabetically, and Configure presets... last at 99. When the new menu
+//     clips, the survivors are the useful subset; the classic menu shows everything.
 package shell
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -29,11 +36,11 @@ const MenuTitle = "GConverter"
 const ConfigureItemLabel = "Configure presets..."
 const ConfigureItemKey = "99_ConfigurePresets"
 
-// MaxShellSubItems is Windows shell32.dll's hard cumulative static SubCommands cap (16).
-const MaxShellSubItems = 16
-
 var RootClasses = []string{"*", "Directory", "Drive"}
 
+// classShowsWithoutShift reports whether a class shows the menu without the Shift key. Only the
+// file class ("*") is registered unmodified; Directory/Drive carry the Extended keyword so the
+// cascade does not flood every folder/drive right-click (port deviation note, docs/03).
 func classShowsWithoutShift(class string) bool { return class == "*" }
 
 func relKey(parts ...string) string {
@@ -133,16 +140,6 @@ func findOrAddFolder(parent *menuNode, label string) *menuNode {
 	return f
 }
 
-// countCumulativeNodes counts all descendant nodes (submenu headers + leaves) under root.
-func countCumulativeNodes(n *menuNode) int {
-	total := 0
-	for _, ch := range n.children {
-		total++
-		total += countCumulativeNodes(ch)
-	}
-	return total
-}
-
 func categorizePreset(shortName string) string {
 	low := strings.ToLower(strings.TrimSpace(shortName))
 	if strings.HasPrefix(low, "extract ") {
@@ -169,165 +166,149 @@ func categorizePreset(shortName string) string {
 	return "Other"
 }
 
-// buildBalancedCompactTree fits large preset catalogs (> 16 cumulative nodes) into Windows's
-// strict 16-item cumulative SubCommands budget while guaranteeing Images, Video, Audio,
-// Documents (To Pdf), and Configure presets... are ALL visible in File Explorer.
-func buildBalancedCompactTree(parsed []parsedPreset) *menuNode {
-	root := &menuNode{label: MenuTitle}
+// categoryPriority ranks root-level presets inside their category group, most-used first — the
+// leading items are exactly what Win11's new menu keeps when it clips a level at 16 (package doc
+// rule 3). Categories without a list (Extract, Other) keep catalog order.
+var categoryPriority = map[string][]string{
+	"Images":    {"to webp", "to png", "to jpg", "to gif", "to avif", "to ico"},
+	"Video":     {"to mp4", "to mkv", "to webm", "to avi", "to ogv"},
+	"Audio":     {"to mp3", "to flac", "to wav", "to ogg", "to aac"},
+	"Documents": {"to pdf"},
+}
 
-	// Collect flat root presets per category, prioritized by most commonly used formats first.
-	priority := map[string][]string{
-		"Images":    {"to webp", "to png", "to jpg", "to gif", "to avif", "to ico"},
-		"Video":     {"to mp4", "to mkv", "to webm", "to avi", "to ogv"},
-		"Audio":     {"to mp3", "to flac", "to wav", "to ogg", "to aac"},
-		"Documents": {"to pdf"},
-	}
-	byCat := map[string][]parsedPreset{}
-	for _, p := range parsed {
-		if len(p.folders) > 0 {
-			continue
-		}
-		cat := categorizePreset(p.shortName)
-		byCat[cat] = append(byCat[cat], p)
-	}
+// leadCategories head the root cascade in this fixed order (usage). Every other root entry —
+// Extract/Other category groups and the catalog folder groups — follows alphabetically; the
+// Configure presets... leaf is always last (99_ConfigurePresets).
+var leadCategories = []string{"Images", "Video", "Audio", "Documents"}
 
-	pickOrdered := func(cat string, maxItems int) []parsedPreset {
-		avail := byCat[cat]
-		if len(avail) == 0 || maxItems <= 0 {
-			return nil
+func isLeadCategory(cat string) bool {
+	for _, c := range leadCategories {
+		if c == cat {
+			return true
 		}
-		used := map[string]bool{}
-		var out []parsedPreset
-		for _, want := range priority[cat] {
-			if len(out) >= maxItems {
-				break
-			}
-			for _, p := range avail {
-				if !used[p.fullName] && strings.EqualFold(strings.TrimSpace(p.shortName), want) {
-					used[p.fullName] = true
-					out = append(out, p)
-					break
-				}
-			}
-		}
+	}
+	return false
+}
+
+// orderedByPriority puts the presets matching categoryPriority[cat] first (in priority order),
+// then the remaining ones in catalog order. Input must already be in catalog order.
+func orderedByPriority(cat string, avail []parsedPreset) []parsedPreset {
+	used := map[string]bool{}
+	out := make([]parsedPreset, 0, len(avail))
+	for _, want := range categoryPriority[cat] {
 		for _, p := range avail {
-			if len(out) >= maxItems {
-				break
-			}
-			if !used[p.fullName] {
+			if !used[p.fullName] && strings.EqualFold(strings.TrimSpace(p.shortName), want) {
 				used[p.fullName] = true
 				out = append(out, p)
-			}
-		}
-		return out
-	}
-
-	// Reserve 1 slot for Configure presets... (always present at bottom).
-	// Budget remaining = 15 cumulative items across Images, Video, Audio, Documents.
-	// Standard full catalog allocation:
-	//   Images (1 header + 5 leaves = 6)
-	//   Video  (1 header + 3 leaves = 4)
-	//   Audio  (1 header + 3 leaves = 4)
-	//   To Pdf (1 direct leaf       = 1)
-	//   Configure presets...        = 1
-	//   Total                       = 16 (exact Windows shell32 limit!)
-	budget := MaxShellSubItems - 1 // 15
-
-	docs := pickOrdered("Documents", 1)
-	if len(docs) == 1 {
-		budget -= 1
-	}
-
-	addGroup := func(label string, items []parsedPreset) {
-		if len(items) == 0 || budget <= 0 {
-			return
-		}
-		if len(items) == 1 {
-			root.children = append(root.children, &menuNode{
-				label:    items[0].shortName,
-				keyHint:  sanitizeKeySegment(items[0].shortName),
-				fullName: items[0].fullName,
-			})
-			budget--
-			return
-		}
-		if budget < 2 {
-			return
-		}
-		maxLeaves := budget - 1
-		if len(items) > maxLeaves {
-			items = items[:maxLeaves]
-		}
-		folder := &menuNode{label: label, keyHint: sanitizeKeySegment(label)}
-		for _, p := range items {
-			folder.children = append(folder.children, &menuNode{
-				label:    p.shortName,
-				keyHint:  sanitizeKeySegment(p.shortName),
-				fullName: p.fullName,
-			})
-		}
-		root.children = append(root.children, folder)
-		budget -= 1 + len(items)
-	}
-
-	// Target allocations: Images=5, Video=3, Audio=3 (sum = 6+4+4 = 14 + 1 Pdf + 1 Settings = 16)
-	imgs := pickOrdered("Images", 5)
-	vids := pickOrdered("Video", 3)
-	auds := pickOrdered("Audio", 3)
-
-	addGroup("Images", imgs)
-	addGroup("Video", vids)
-	addGroup("Audio", auds)
-
-	if len(docs) == 1 {
-		root.children = append(root.children, &menuNode{
-			label:    docs[0].shortName,
-			keyHint:  sanitizeKeySegment(docs[0].shortName),
-			fullName: docs[0].fullName,
-		})
-	}
-
-	// If user had a custom catalog with mostly foldered/other presets and unused budget remains,
-	// fill remaining slots up to the 15-item budget.
-	if budget > 0 {
-		added := map[string]bool{}
-		var mark func(*menuNode)
-		mark = func(n *menuNode) {
-			if n.fullName != "" {
-				added[n.fullName] = true
-			}
-			for _, ch := range n.children {
-				mark(ch)
-			}
-		}
-		mark(root)
-		for _, p := range parsed {
-			if budget <= 0 {
 				break
 			}
-			if added[p.fullName] {
-				continue
-			}
-			added[p.fullName] = true
-			root.children = append(root.children, &menuNode{
-				label:    p.fullName,
-				keyHint:  sanitizeKeySegment(p.fullName),
-				fullName: p.fullName,
-			})
-			budget--
 		}
 	}
+	for _, p := range avail {
+		if !used[p.fullName] {
+			used[p.fullName] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func presetLeaf(p parsedPreset) *menuNode {
+	return &menuNode{label: p.shortName, keyHint: sanitizeKeySegment(p.shortName), fullName: p.fullName}
+}
+
+// categoryNode renders one category's root-level presets as a direct leaf when there is exactly
+// one (the classic "04_To Pdf" shape) and as a cascade group otherwise.
+func categoryNode(cat string, items []parsedPreset) *menuNode {
+	if len(items) == 1 {
+		return presetLeaf(items[0])
+	}
+	g := &menuNode{label: cat, keyHint: sanitizeKeySegment(cat)}
+	for _, p := range items {
+		g.children = append(g.children, presetLeaf(p))
+	}
+	return g
+}
+
+// lessLabel sorts group labels alphabetically (case-insensitive; raw compare breaks case ties so
+// the ordering is strict and deterministic).
+func lessLabel(a, b string) bool {
+	la, lb := strings.ToLower(a), strings.ToLower(b)
+	if la != lb {
+		return la < lb
+	}
+	return a < b
+}
+
+// buildFullMenuTree composes the COMPLETE preset cascade: every catalog preset appears in the
+// menu, nothing is ever deleted (package doc rule 3 — full tree + usage-first numbering, not a
+// registration cap). Root-level presets are grouped by category with the most-used formats
+// numbered first; folder presets keep their verbatim catalog cascades (catalog order inside);
+// lead categories (Images/Video/Audio/Documents) occupy the first root slots, everything else
+// sorts alphabetically after them, Configure presets... closes the menu at 99.
+func buildFullMenuTree(parsed []parsedPreset) *menuNode {
+	root := &menuNode{label: MenuTitle}
+
+	byCat := map[string][]parsedPreset{}
+	var catSeen []string
+	folders := map[string]*menuNode{}
+	var folderSeen []string
+	for _, p := range parsed {
+		if len(p.folders) == 0 {
+			cat := categorizePreset(p.shortName)
+			if _, ok := byCat[cat]; !ok {
+				catSeen = append(catSeen, cat)
+			}
+			byCat[cat] = append(byCat[cat], p)
+			continue
+		}
+		top := p.folders[0]
+		node, ok := folders[top]
+		if !ok {
+			node = &menuNode{label: top, keyHint: sanitizeKeySegment(top)}
+			folders[top] = node
+			folderSeen = append(folderSeen, top)
+		}
+		cur := node
+		for _, f := range p.folders[1:] {
+			if f == "" {
+				continue
+			}
+			cur = findOrAddFolder(cur, f)
+		}
+		cur.children = append(cur.children, presetLeaf(p))
+	}
+
+	for _, cat := range leadCategories {
+		if len(byCat[cat]) > 0 {
+			root.children = append(root.children,
+				categoryNode(cat, orderedByPriority(cat, byCat[cat])))
+		}
+	}
+
+	var rest []*menuNode
+	for _, cat := range catSeen {
+		if !isLeadCategory(cat) {
+			rest = append(rest, categoryNode(cat, orderedByPriority(cat, byCat[cat])))
+		}
+	}
+	for _, name := range folderSeen {
+		rest = append(rest, folders[name])
+	}
+	sort.SliceStable(rest, func(i, j int) bool { return lessLabel(rest[i].label, rest[j].label) })
+	root.children = append(root.children, rest...)
 
 	root.children = append(root.children, &menuNode{
 		label:      ConfigureItemLabel,
 		keyHint:    "ConfigurePresets",
 		isSettings: true,
-		sepBefore:  len(root.children) > 0,
+		sepBefore:  len(parsed) > 0,
 	})
 	return root
 }
 
-// BuildVerbTree creates the static Explorer cascade for the requested class. MUIVerb
+// BuildVerbTree creates the static Explorer cascade for the requested class: the FULL preset
+// tree (every catalog preset, numbered usage-first per level — package doc rule 3). MUIVerb
 // labels the root, which stays a pure cascade parent — it owns NO \command (that would
 // kill submenu expansion, see the package doc); Settings opens via the 99_ConfigurePresets
 // leaf carrying --settings.
@@ -369,34 +350,14 @@ func BuildVerbTree(class, launcherPath, exePath string, presetFullNames []string
 		})
 	}
 
-	// Build exact verbatim tree first.
-	rootNode := &menuNode{label: MenuTitle}
-	for _, p := range parsed {
-		cur := rootNode
-		for _, f := range p.folders {
-			if f == "" {
-				continue
-			}
-			cur = findOrAddFolder(cur, f)
-		}
-		cur.children = append(cur.children, &menuNode{
-			label:    p.shortName,
-			keyHint:  sanitizeKeySegment(p.shortName),
-			fullName: p.fullName,
-		})
-	}
-	rootNode.children = append(rootNode.children, &menuNode{
-		label:      ConfigureItemLabel,
-		keyHint:    "ConfigurePresets",
-		isSettings: true,
-		sepBefore:  len(parsed) > 0,
-	})
-
-	// If cumulative node count exceeds Windows shell32's 16-item ceiling, switch to the balanced
-	// multi-category tree (Images + Video + Audio + Documents + Configure presets <= 16 total).
-	if countCumulativeNodes(rootNode) > MaxShellSubItems {
-		rootNode = buildBalancedCompactTree(parsed)
-	}
+	// Full tree, every preset — there is deliberately NO 16-item cap here anymore. The old
+	// buildBalancedCompactTree deleted presets to fit a supposed shell32 cumulative limit; the
+	// limit only clips the Win11 NEW menu's display, while the classic cascade shows everything,
+	// so clipping the REGISTRATION made presets unreachable even where Windows could have shown
+	// them (live regression 2026-11-29: 76-preset catalog → 12 presets + Configure registered).
+	// Numbering (NN_ keys) puts the most-used items first, which is the subset the new menu
+	// keeps when it clips — see package doc rule 3.
+	rootNode := buildFullMenuTree(parsed)
 
 	verbTarget := launcherPath
 	if verbTarget == "" {

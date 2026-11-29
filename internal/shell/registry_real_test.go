@@ -27,6 +27,9 @@ import (
 //     root-settings-command hotfix was REVERSED — a classic verb owning both a command and
 //     submenu children never expands its submenu; Settings lives in the 99_ConfigurePresets
 //     leaf carrying --settings),
+//   - the FULL preset tree is registered against the real registry — every fixture preset owns
+//     a leaf command (> the retired 16-node budget, which silently DELETED presets), with the
+//     usage-first numbering (Images 01 … Configure 99) and catalog folder cascades intact,
 //   - a stray root \command planted by the pre-revert build is replaced cleanly by Register and
 //     removed by Unregister,
 //   - the app Path value lives under Software\GConverter only,
@@ -79,16 +82,30 @@ func TestRegistryStoreRealHKCU(t *testing.T) {
 	}
 
 	// Presets come from a redirected LOCALAPPDATA so the user profile stays untouched. The
-	// settings FILE folder stays \FileConverter (XML-v4 data-compat contract, docs/00).
+	// settings FILE folder stays \FileConverter (XML-v4 data-compat contract, docs/00). The
+	// fixture carries 21 presets across two folder groups and four categories — MORE than the
+	// retired 16-item cap — so the real-registry run proves the FULL tree is registered again.
 	saved := os.Getenv("LOCALAPPDATA")
 	defer os.Setenv("LOCALAPPDATA", saved)
 	local := dir + `\local`
 	if err := os.MkdirAll(local+`\FileConverter`, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(local+`\FileConverter\Settings.user.xml`,
-		[]byte(`<Settings SerializationVersion="4"><ConversionPreset Name="Audio/Sub/To Flac" OutputType="Flac"/></Settings>`),
-		0o600); err != nil {
+	fixturePresets := []string{
+		"To Webp", "To Png", "To Jpg", "To Gif", "To Avif",
+		"To Mp4", "To Mkv", "To Webm", "To Avi", "To Ogv",
+		"To Mp3", "To Flac", "To Wav", "To Ogg", "To Aac",
+		"To Pdf", "Extract DVD to Mp4",
+		"Scale 50%/To Webp", "Scale 50%/To Jpg",
+		"Rotate left/To Jpg", "Rotate left/Archives/Sub/To Zip",
+	}
+	var sb strings.Builder
+	sb.WriteString(`<Settings SerializationVersion="4">`)
+	for _, n := range fixturePresets {
+		sb.WriteString(`<ConversionPreset Name="` + n + `"/>`)
+	}
+	sb.WriteString(`</Settings>`)
+	if err := os.WriteFile(local+`\FileConverter\Settings.user.xml`, []byte(sb.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Setenv("LOCALAPPDATA", local); err != nil {
@@ -163,8 +180,15 @@ func TestRegistryStoreRealHKCU(t *testing.T) {
 	}
 	shellKids, _ := sk.ReadSubKeyNames(-1)
 	sk.Close()
-	if len(shellKids) == 0 {
-		t.Fatal("root must have >=1 cascade child for submenu expansion")
+	sort.Strings(shellKids)
+	// Full-tree ordering in the REAL registry: category groups first (Images 01, single To Pdf
+	// collapsed at 04, single Extract leaf at 05), folder groups alphabetically, Configure last.
+	wantKids := []string{
+		"01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
+		"06_Rotate left", "07_Scale 50%", "99_ConfigurePresets",
+	}
+	if strings.Join(shellKids, " | ") != strings.Join(wantKids, " | ") {
+		t.Fatalf("root children = %v, want %v", shellKids, wantKids)
 	}
 	cfgCmd := rootClass + `\shell\` + ConfigureItemKey + `\command`
 	ck, err := registry.OpenKey(registry.CURRENT_USER, cfgCmd, registry.READ)
@@ -176,16 +200,34 @@ func TestRegistryStoreRealHKCU(t *testing.T) {
 	if cferr != nil || !strings.Contains(cfgDefault, "--settings") {
 		t.Fatalf("ConfigurePresets leaf command = %q err = %v, want …--settings", cfgDefault, cferr)
 	}
-	leafCmd := rootClass + `\shell\01_Audio\shell\01_Sub\shell\01_To Flac\command`
-	k, err = registry.OpenKey(registry.CURRENT_USER, leafCmd, registry.READ)
+	// FULL registration: every fixture preset must own a leaf command in the real registry — the
+	// retired buildBalancedCompactTree shipped only 16 nodes and silently deleted the rest.
+	if got := countPresetCommands(t, rootClass); got != len(fixturePresets) {
+		t.Fatalf("preset leaf commands under %s = %d, want the full catalog (%d)",
+			rootClass, got, len(fixturePresets))
+	}
+	// Usage-first numbering inside a group (Webp leads Images at 01) and the restored folder
+	// cascades (Scale 50% direct leaves, Rotate left keeps its nested Archives/Sub cascade).
+	webpCmd := rootClass + `\shell\01_Images\shell\01_To Webp\command`
+	k, err = registry.OpenKey(registry.CURRENT_USER, webpCmd, registry.READ)
 	if err != nil {
-		t.Fatalf("nested leaf missing: %v", err)
+		t.Fatalf("Images/01_To Webp leaf missing: %v", err)
 	}
 	cmd, _, err := k.GetStringValue("")
 	k.Close()
-	if err != nil || !strings.Contains(cmd, `--conversion-preset "Audio/Sub/To Flac"`) ||
+	if err != nil || !strings.Contains(cmd, `--conversion-preset "To Webp"`) ||
 		!strings.Contains(cmd, quoteStr(launcher)) {
 		t.Fatalf("leaf command = %q err = %v", cmd, err)
+	}
+	deepCmd := rootClass + `\shell\06_Rotate left\shell\02_Archives\shell\01_Sub\shell\01_To Zip\command`
+	k, err = registry.OpenKey(registry.CURRENT_USER, deepCmd, registry.READ)
+	if err != nil {
+		t.Fatalf("nested folder cascade leaf missing: %v", err)
+	}
+	cmd, _, err = k.GetStringValue("")
+	k.Close()
+	if err != nil || !strings.Contains(cmd, `--conversion-preset "Rotate left/Archives/Sub/To Zip"`) {
+		t.Fatalf("nested leaf command = %q err = %v", cmd, err)
 	}
 	if _, err := registry.OpenKey(registry.CURRENT_USER, base+`\Classes\*\shell\FileConverter`, registry.READ); err == nil {
 		t.Fatal("Register must not create the legacy shell\\FileConverter tree")
@@ -282,6 +324,28 @@ func plantKey(t *testing.T, rel, value string) {
 }
 
 func quoteStr(s string) string { return `"` + s + `"` }
+
+// countPresetCommands recursively counts "(Default)" command values under rel that carry a
+// --conversion-preset argument — i.e. the registered preset leaves of a real-registry cascade.
+func countPresetCommands(t *testing.T, rel string) int {
+	t.Helper()
+	k, err := registry.OpenKey(registry.CURRENT_USER, rel, registry.READ|registry.ENUMERATE_SUB_KEYS)
+	if err != nil {
+		t.Fatalf("open %s: %v", rel, err)
+	}
+	defer k.Close()
+	count := 0
+	if strings.EqualFold(baseName(rel), "command") {
+		if v, _, verr := k.GetStringValue(""); verr == nil && strings.Contains(v, "--conversion-preset") {
+			count++
+		}
+	}
+	kids, _ := k.ReadSubKeyNames(-1)
+	for _, kid := range kids {
+		count += countPresetCommands(t, rel+`\`+kid)
+	}
+	return count
+}
 
 func subKeyNames(t *testing.T, parent, sub string) []string {
 	t.Helper()

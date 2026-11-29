@@ -2,12 +2,16 @@ package shell
 
 import (
 	"context"
+	"encoding/xml"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
+	"github.com/apkgap/gconverter/assets"
 	"github.com/apkgap/gconverter/internal/domain"
 )
 
@@ -33,19 +37,23 @@ func TestBuildVerbTreeShape(t *testing.T) {
 		def[e.Key+"|"+e.Name] = e.Value
 	}
 
-	// Cascading parents (root included) leave their default value unset.
+	// Full-tree shape (no 16-item deletion — package doc rule 3): the single root-level "To Webp"
+	// is the collapsed one-item Images category (direct leaf 01); the catalog folder "Audio" keeps
+	// its verbatim cascade after the category leaves. Cascading parents use MUIVerb + an EMPTY
+	// SubCommands value and never a (Default) label.
+	rootKey := classRootRel("*")
 	checks := map[string]string{
-		`Classes\*\shell\GConverter|MUIVerb`:                                               "GConverter",
-		`Classes\*\shell\GConverter|SubCommands`:                                           "",
-		`Classes\*\shell\GConverter\shell\01_Audio|MUIVerb`:                                "Audio",
-		`Classes\*\shell\GConverter\shell\01_Audio|SubCommands`:                            "",
-		`Classes\*\shell\GConverter\shell\01_Audio\shell\01_To Mp3|MUIVerb`:                "To Mp3",
-		`Classes\*\shell\GConverter\shell\01_Audio\shell\02_Flac|MUIVerb`:                  "Flac",
-		`Classes\*\shell\GConverter\shell\01_Audio\shell\02_Flac|SubCommands`:              "",
-		`Classes\*\shell\GConverter\shell\01_Audio\shell\02_Flac\shell\01_To Flac|MUIVerb`: "To Flac",
-		`Classes\*\shell\GConverter\shell\02_To Webp|MUIVerb`:                              "To Webp",
-		`Classes\*\shell\GConverter\shell\99_ConfigurePresets|MUIVerb`:                     "Configure presets...",
-		`Classes\*\shell\GConverter\shell\99_ConfigurePresets\command|`:                    `"C:\bin\gconverter.exe" --settings`,
+		rootKey + `|MUIVerb`:                                               "GConverter",
+		rootKey + `|SubCommands`:                                           "",
+		rootKey + `\shell\01_To Webp|MUIVerb`:                              "To Webp",
+		rootKey + `\shell\02_Audio|MUIVerb`:                                "Audio",
+		rootKey + `\shell\02_Audio|SubCommands`:                            "",
+		rootKey + `\shell\02_Audio\shell\01_To Mp3|MUIVerb`:                "To Mp3",
+		rootKey + `\shell\02_Audio\shell\02_Flac|MUIVerb`:                  "Flac",
+		rootKey + `\shell\02_Audio\shell\02_Flac|SubCommands`:              "",
+		rootKey + `\shell\02_Audio\shell\02_Flac\shell\01_To Flac|MUIVerb`: "To Flac",
+		rootKey + `\shell\` + ConfigureItemKey + `|MUIVerb`:                ConfigureItemLabel,
+		rootKey + `\shell\` + ConfigureItemKey + `\command|`:               `"C:\bin\gconverter.exe" --settings`,
 	}
 	for key, want := range checks {
 		if got, ok := def[key]; !ok || got != want {
@@ -55,29 +63,29 @@ func TestBuildVerbTreeShape(t *testing.T) {
 	// The root is a PURE cascade parent: MUIVerb + SubCommands + shell children, and it owns NO
 	// \command — a classic verb with both a command and submenu children never expands (the
 	// reverted hotfix, package doc §1).
-	if _, bad := def[`Classes\*\shell\GConverter\command|`]; bad {
-		t.Fatal(`root must NOT own a \command — submenu expansion regression (reverted hotfix)`)
+	if _, bad := def[rootKey+`\command|`]; bad {
+		t.Fatalf(`root must NOT own a \command — submenu expansion regression (reverted hotfix)`)
 	}
 	for _, e := range tree {
-		if e.Key == `Classes\*\shell\GConverter\command` {
+		if e.Key == rootKey+`\command` {
 			t.Fatalf("no root-level command entry may be emitted: %+v", e)
 		}
 	}
-	if def[`Classes\*\shell\GConverter\shell\`+ConfigureItemKey+`\command|`] == "" ||
-		!strings.Contains(def[`Classes\*\shell\GConverter\shell\`+ConfigureItemKey+`\command|`], "--settings") {
+	if def[rootKey+`\shell\`+ConfigureItemKey+`\command|`] == "" ||
+		!strings.Contains(def[rootKey+`\shell\`+ConfigureItemKey+`\command|`], "--settings") {
 		t.Fatal("99_ConfigurePresets leaf must carry --settings (the only Settings entry point)")
 	}
-	if _, bad := def[`Classes\*\shell\GConverter\shell\01_Audio|`]; bad {
+	if _, bad := def[rootKey+`\shell\02_Audio|`]; bad {
 		t.Fatal("cascading folder key MUST NOT set (Default) — pure cascade parents only")
 	}
-	if _, bad := def[`Classes\*\shell\GConverter\shell\01_Audio\shell\02_Flac|`]; bad {
+	if _, bad := def[rootKey+`\shell\02_Audio\shell\02_Flac|`]; bad {
 		t.Fatal("cascading nested folder key MUST NOT set (Default)")
 	}
 
 	want := `"C:\bin\gconverter-launcher.exe" --conversion-preset "Audio/To Mp3" "%1"`
-	if def[`Classes\*\shell\GConverter\shell\01_Audio\shell\01_To Mp3\command|`] != want {
+	if def[rootKey+`\shell\02_Audio\shell\01_To Mp3\command|`] != want {
 		t.Fatalf("preset command = %q, want %q",
-			def[`Classes\*\shell\GConverter\shell\01_Audio\shell\01_To Mp3\command|`], want)
+			def[rootKey+`\shell\02_Audio\shell\01_To Mp3\command|`], want)
 	}
 
 	// The rebrand moved the tree: no entry may reference the legacy shell key at all.
@@ -91,13 +99,13 @@ func TestBuildVerbTreeShape(t *testing.T) {
 	// duplicate full name kept once; no Extended keyword for "*"; no Icon values when disabled.
 	count := 0
 	for _, e := range tree {
-		if e.Key == `Classes\*\shell\GConverter\shell\02_To Webp` && e.Name == MUIVerbValueName {
+		if e.Key == rootKey+`\shell\01_To Webp` && e.Name == MUIVerbValueName {
 			count++
 		}
 		if e.Name == ExtendedValueName {
 			t.Fatalf("files class must not carry the Extended keyword: %+v", e)
 		}
-		if e.Name == IconValueName && e.Key != (classRootRel("*")) {
+		if e.Name == IconValueName && e.Key != rootKey {
 			t.Fatalf("leaf/folder Icon entries must be absent when DisplayPresetIcons is off: %+v", e)
 		}
 	}
@@ -106,48 +114,220 @@ func TestBuildVerbTreeShape(t *testing.T) {
 	}
 }
 
-func TestBuildVerbTreeRespects16ItemCap(t *testing.T) {
-	// 26 presets (>16 cumulative) must compact into <=16 TOTAL descendant nodes (submenu headers +
-	// leaves combined) so Windows shell32 renders Images, Video, Audio, To Pdf, AND Configure
-	// presets... without silently dropping Audio/Documents/Settings past item #16.
+// ---------------------------------------------------------------------------
+// full-tree registration contract (the retired 16-item cap regression)
+// ---------------------------------------------------------------------------
+
+// childKeys lists the sorted direct menu children of a cascade parent (NN_ prefixes make the
+// sorted enumeration equal the intended usage order — what classic menus and the Win11 clip both
+// read).
+func childKeys(tree []VerbEntry, parent string) []string {
+	set := map[string]bool{}
+	prefix := parent + `\shell\`
+	for _, e := range tree {
+		if !strings.HasPrefix(e.Key, prefix) {
+			continue
+		}
+		rest := e.Key[len(prefix):]
+		if i := strings.Index(rest, `\`); i >= 0 {
+			rest = rest[:i]
+		}
+		set[rest] = true
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// registeredPresets extracts every preset FullName reachable through a leaf command line.
+func registeredPresets(tree []VerbEntry) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range tree {
+		if e.Name != DefaultRegValue || !strings.HasSuffix(e.Key, `\command`) {
+			continue
+		}
+		i := strings.Index(e.Value, `--conversion-preset "`)
+		if i < 0 {
+			continue // ConfigurePresets (--settings)
+		}
+		rest := e.Value[i+len(`--conversion-preset "`):]
+		if j := strings.Index(rest, `" `); j >= 0 {
+			out[rest[:j]] = true
+		}
+	}
+	return out
+}
+
+func TestBuildVerbTreeRegistersEveryPresetNoDeletion(t *testing.T) {
+	// The retired buildBalancedCompactTree SILENTLY DROPPED every preset beyond a bogus 16-node
+	// cumulative budget (live: 76-preset catalog → 12 presets + Configure). The full tree must
+	// register all of them again, grouped and numbered usage-first so the Win11 clip keeps the
+	// useful subset.
 	names := []string{
-		"To Mkv", "To Mp4", "To Mp4 (low quality)", "To Webm", "To Ogv", "To Avi", "To Gif",
-		"To Flac", "To Mp3", "To Mp3 (low quality)", "To Ogg", "To Wav", "To Aac",
-		"To Webp", "To Png", "To Jpg", "To Avif", "To Ico", "To Pdf",
-		"Scale 50%/To Webp", "Scale 50%/To Jpg", "Scale 25%/To Jpg",
-		"Rotate left/To Jpg", "Rotate right/To Jpg",
-		"Extract CDA to Mp3", "Extract DVD to Mp4",
+		"To Ico", "To Gif", "To Avif", "To Webp", "To Png", "To Jpg",
+		"To Ogv", "To Webm", "To Mp4", "To Mkv", "To Avi", "To Mp4 (low quality)",
+		"To Aac", "To Ogg", "To Wav", "To Flac", "To Mp3",
+		"To Pdf", "Extract DVD to Mp4",
+		"Scale 50%/To Webp", "Scale 50%/To Jpg", "Rotate left/To Jpg",
 	}
 	tree := BuildVerbTree("*", `C:\bin\gconverter-launcher.exe`, `C:\bin\gconverter.exe`, names, false)
-
-	// Count ALL unique descendant menu items (every key with MUIVerb below root)
 	rootKey := classRootRel("*")
-	nodes := map[string]bool{}
-	wantCmds := map[string]bool{
-		`--conversion-preset "To Webp"`: false,
-		`--conversion-preset "To Mp4"`:  false,
-		`--conversion-preset "To Mp3"`:  false,
-		`--conversion-preset "To Pdf"`:  false,
-		`--settings`:                    false,
+
+	// 1) NOTHING dropped: all 22 presets (2× the old cap) reach a leaf command.
+	reg := registeredPresets(tree)
+	for _, n := range names {
+		if !reg[n] {
+			t.Fatalf("preset %q silently dropped from the menu tree", n)
+		}
 	}
+	if len(reg) != len(names) {
+		t.Fatalf("registered preset leaves = %d, want %d", len(reg), len(names))
+	}
+
+	// 2) Root-level ordering: category groups first (Images 01, Video 02, Audio 03, collapsed
+	//    single To Pdf 04), then remaining groups alphabetically (Extract leaf 05 < Rotate left
+	//    06 < Scale 50% 07), ConfigurePresets LAST at 99.
+	wantRoot := []string{
+		"01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
+		"06_Rotate left", "07_Scale 50%", "99_ConfigurePresets",
+	}
+	if got := childKeys(tree, rootKey); strings.Join(got, " | ") != strings.Join(wantRoot, " | ") {
+		t.Fatalf("root children = %v, want %v", got, wantRoot)
+	}
+
+	// 3) Most-used-first numbering inside the groups: Webp/Png/Jpg/Gif/Avif lead Images at 01–05
+	//    (Ico last), Mp4/Mkv/Webm/Avi/Ogv lead Video; folder cascades keep catalog order.
+	wantImgs := []string{"01_To Webp", "02_To Png", "03_To Jpg", "04_To Gif", "05_To Avif", "06_To Ico"}
+	if got := childKeys(tree, rootKey+`\shell\01_Images`); strings.Join(got, " | ") != strings.Join(wantImgs, " | ") {
+		t.Fatalf("Images leaves = %v, want %v", got, wantImgs)
+	}
+	wantVids := []string{"01_To Mp4", "02_To Mkv", "03_To Webm", "04_To Avi", "05_To Ogv", "06_To Mp4 (low quality)"}
+	if got := childKeys(tree, rootKey+`\shell\02_Video`); strings.Join(got, " | ") != strings.Join(wantVids, " | ") {
+		t.Fatalf("Video leaves = %v, want %v", got, wantVids)
+	}
+	wantScale := []string{"01_To Webp", "02_To Jpg"}
+	if got := childKeys(tree, rootKey+`\shell\07_Scale 50%`); strings.Join(got, " | ") != strings.Join(wantScale, " | ") {
+		t.Fatalf("Scale 50%% cascade leaves (catalog order) = %v, want %v", got, wantScale)
+	}
+
+	// 4) The collapsed single-item groups stay direct leaves carrying their own commands.
+	def := map[string]string{}
 	for _, e := range tree {
-		if e.Key != rootKey && e.Name == MUIVerbValueName {
-			nodes[e.Key] = true
-		}
-		if e.Name == DefaultRegValue {
-			for needle := range wantCmds {
-				if strings.Contains(e.Value, needle) {
-					wantCmds[needle] = true
-				}
-			}
+		def[e.Key+"|"+e.Name] = e.Value
+	}
+	if v := def[rootKey+`\shell\04_To Pdf\command|`]; !strings.Contains(v, `--conversion-preset "To Pdf"`) {
+		t.Fatalf("To Pdf direct leaf command = %q", v)
+	}
+	if v := def[rootKey+`\shell\05_Extract DVD to Mp4\command|`]; !strings.Contains(v, `--conversion-preset "Extract DVD to Mp4"`) {
+		t.Fatalf("single Extract preset must be a direct leaf, command = %q", v)
+	}
+}
+
+func TestBuildVerbTreeRealCatalogAllPresetsRegistered(t *testing.T) {
+	// The shipped catalog (embedded default == user settings merge, 76 presets) must produce a
+	// menu leaf for EVERY preset — the exact content that the retired cap deleted live on 2026-11-29
+	// (Scale folders, Rotate left/right ×18, Tempo-Pitch, DVD/CDA extracts, Ogg/Aac/Avi…).
+	var doc settingsRefs
+	if err := xml.Unmarshal(assets.SettingsDefaultXML, &doc); err != nil {
+		t.Fatalf("embedded default catalog unreadable: %v", err)
+	}
+	names := make([]string, 0, len(doc.Presets))
+	seen := map[string]bool{}
+	for _, p := range doc.Presets {
+		if !seen[p.FullName] {
+			seen[p.FullName] = true
+			names = append(names, p.FullName)
 		}
 	}
-	if len(nodes) > MaxShellSubItems {
-		t.Fatalf("cumulative menu nodes = %d (> %d Windows shell32 cumulative cap)", len(nodes), MaxShellSubItems)
+	if len(names) != 76 {
+		t.Fatalf("embedded catalog preset count = %d, want 76 (assets doc)", len(names))
 	}
-	for needle, ok := range wantCmds {
-		if !ok {
-			t.Fatalf("expected %q to survive inside the 16-item cumulative budget", needle)
+
+	tree := BuildVerbTree("*", `C:\bin\gconverter-launcher.exe`, `C:\bin\gconverter.exe`, names, false)
+	rootKey := classRootRel("*")
+	reg := registeredPresets(tree)
+	for _, n := range names {
+		if !reg[n] {
+			t.Fatalf("catalog preset %q missing from the registered menu tree", n)
+		}
+	}
+	if len(reg) != 76 {
+		t.Fatalf("registered preset leaves = %d, want 76", len(reg))
+	}
+
+	// Root children + the restored folder cascades (the regression's headline victims).
+	wantRoot := []string{
+		"01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract",
+		"06_Rotate left", "07_Rotate right", "08_Scale 1080p", "09_Scale 25%",
+		"10_Scale 720p", "11_Scale 75%", "12_Tempo - Pitch", "99_ConfigurePresets",
+	}
+	if got := childKeys(tree, rootKey); strings.Join(got, " | ") != strings.Join(wantRoot, " | ") {
+		t.Fatalf("root children = %v, want %v", got, wantRoot)
+	}
+	if got := childKeys(tree, rootKey+`\shell\01_Images`); got[0] != "01_To Webp" || got[4] != "05_To Avif" || len(got) != 8 {
+		t.Fatalf("Images group leaves = %v, want 8 with Webp/Png/Jpg/Gif/Avif at 01–05", got)
+	}
+	if got := childKeys(tree, rootKey+`\shell\05_Extract`); len(got) != 8 || got[0] != "01_Extract DVD to Mp4" {
+		t.Fatalf("Extract group = %v, want the 8 DVD/CDA presets in catalog order", got)
+	}
+	if got := childKeys(tree, rootKey+`\shell\11_Scale 75%`); len(got) != 8 || got[6] != "07_To Webp" {
+		t.Fatalf("Scale 75%% cascade = %v, want catalog order (To Webp at 07)", got)
+	}
+	if got := childKeys(tree, rootKey+`\shell\12_Tempo - Pitch`); len(got) != 4 {
+		t.Fatalf("Tempo - Pitch cascade = %v, want the 4 presets", got)
+	}
+	def := map[string]string{}
+	for _, e := range tree {
+		def[e.Key+"|"+e.Name] = e.Value
+	}
+	if v := def[rootKey+`\shell\11_Scale 75%\shell\01_To Mkv\command|`]; !strings.Contains(v, `--conversion-preset "Scale 75%/To Mkv"`) {
+		t.Fatalf("Scale 75%% leaf command = %q", v)
+	}
+	if v := def[rootKey+`\shell\06_Rotate left\shell\02_To Mp4\command|`]; !strings.Contains(v, `--conversion-preset "Rotate left/To Mp4"`) {
+		t.Fatalf("Rotate left leaf command = %q", v)
+	}
+}
+
+func TestBuildVerbTreeHundredPresetCatalogNoneDropped(t *testing.T) {
+	// A hostile 100-preset synthetic catalog: deep category groups, singleton folder groups and
+	// an Other bucket. Not one preset may be silently dropped — that was the cap's defect.
+	var names []string
+	for i := 1; i <= 100; i++ {
+		switch {
+		case i%5 == 0:
+			names = append(names, fmt.Sprintf("To Custom%d", i)) // no category → Other bucket
+		case i%3 == 0:
+			names = append(names, fmt.Sprintf("Bulk %02d/To Mp3", i)) // singleton folder groups
+		default:
+			names = append(names, fmt.Sprintf("To Webp %02d", i)) // big Images bucket
+		}
+	}
+	tree := BuildVerbTree("*", `L:\gconverter-launcher.exe`, `E:\gconverter.exe`, names, false)
+	rootKey := classRootRel("*")
+
+	reg := registeredPresets(tree)
+	if len(reg) != 100 {
+		t.Fatalf("registered preset leaves = %d, want 100", len(reg))
+	}
+	for _, n := range names {
+		if !reg[n] {
+			t.Fatalf("preset %q dropped from the 100-preset tree", n)
+		}
+	}
+	// Usage-first ordering still holds at this size: Images leads, Configure trails last.
+	kids := childKeys(tree, rootKey)
+	if kids[0] != "01_Images" || kids[len(kids)-1] != "99_ConfigurePresets" {
+		t.Fatalf("root children = %v, want 01_Images first and 99_ConfigurePresets last", kids)
+	}
+	// Every one of the 100 presets is reachable through a command under the root cascade.
+	for _, e := range tree {
+		if e.Name == DefaultRegValue && strings.HasSuffix(e.Key, `\command`) &&
+			strings.Contains(e.Value, `--conversion-preset`) &&
+			!strings.HasPrefix(e.Key, rootKey+`\shell\`) {
+			t.Fatalf("preset command outside the cascade: %q", e.Key)
 		}
 	}
 }
@@ -479,8 +659,13 @@ func TestRegisterSyncUnregisterCycle(t *testing.T) {
 		if store.Has(User, commandRel(root)) {
 			t.Fatalf("class %s: Register must NOT create a root \\command (pure cascade parent)", class)
 		}
-		if v := storeGetString(store, User, root+`\shell\01_Audio\shell\01_To Mp3\command`, DefaultRegValue); !strings.Contains(v, `--conversion-preset "Audio/To Mp3"`) {
+		if v := storeGetString(store, User, root+`\shell\02_Audio\shell\01_To Mp3\command`, DefaultRegValue); !strings.Contains(v, `--conversion-preset "Audio/To Mp3"`) {
 			t.Fatalf("class %s preset command = %q", class, v)
+		}
+		// Full-tree ordering: the single root-level "To Png" is the collapsed Images category and
+		// must lead as 01; the catalog folder group "Audio" follows it.
+		if v := storeGetString(store, User, root+`\shell\01_To Png\command`, DefaultRegValue); !strings.Contains(v, `--conversion-preset "To Png"`) {
+			t.Fatalf("class %s To Png leaf command = %q", class, v)
 		}
 		if v := storeGetString(store, User, root+`\shell\`+ConfigureItemKey+`\command`, DefaultRegValue); v != QuoteExe(exe)+" --settings" {
 			t.Fatalf("class %s configure command = %q", class, v)
@@ -512,7 +697,7 @@ func TestRegisterSyncUnregisterCycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	if store.Has(User, classRootRel("*")+`\shell\01_Audio\shell\01_To Mp3`) {
+	if store.Has(User, classRootRel("*")+`\shell\02_Audio\shell\01_To Mp3`) {
 		t.Fatal("old preset must be gone after re-sync")
 	}
 	if v := storeGetString(store, User, classRootRel("*")+`\shell\01_Video\shell\01_To Mp4\command`, DefaultRegValue); !strings.Contains(v, "Video/To Mp4") {

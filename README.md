@@ -10,10 +10,14 @@ A modernized port of **File Converter** to **Go + Wails v2 + React**, for Window
 Convert images, audio, video, PDFs, Office documents and more straight from the Explorer
 right-click menu — including 500+ file batches in one queue.
 
-Free to use and redistribute under **GPL-3.0-or-later** (see `LICENSE.md`, `THIRD_PARTY.md`).
+Free to use and redistribute under **GPL-3.0-or-later**. See the [license](documentation/licensing/LICENSE.md) and [third-party notices](documentation/licensing/THIRD_PARTY.md).
 
-Why switch from the original? The one-page answer: [`docs/COMPARISON_1PAGE.md`](docs/COMPARISON_1PAGE.md)
-(full evidence: `docs/COMPARISON_VS_LEGACY.md` + `docs/QA_RELEASE_REPORT.md`).
+Why switch from the original? The one-page answer: [`documentation/reports/COMPARISON_1PAGE.md`](documentation/reports/COMPARISON_1PAGE.md)
+(full evidence: `documentation/reports/COMPARISON_VS_LEGACY.md` + `documentation/reports/QA_RELEASE_REPORT.md`).
+
+## Documentation
+
+[Browse documentation by category](documentation/INDEX.md).
 
 ## คู่มือใช้งาน GConverter บน Windows
 
@@ -69,7 +73,7 @@ Why switch from the original? The one-page answer: [`docs/COMPARISON_1PAGE.md`](
 - แอปคำนวณชื่อและตำแหน่งผลลัพธ์ก่อนเริ่มแปลง เมื่อสำเร็จจึงทำตามตัวเลือกหลังแปลงของพรีเซ็ต เช่น เก็บ ย้าย หรือลบต้นฉบับ ตรวจตัวเลือกนี้ก่อนใช้กับชุดใหญ่
 - หากหลายนามสกุลแปลงด้วยพรีเซ็ตเดียวกันไม่ได้ ให้แยกไฟล์ตามชนิด แล้วเพิ่มทีละกลุ่มด้วยพรีเซ็ตที่รองรับ
 
-อ่านรายละเอียดเอนจินและฟอร์แมตได้ใน [สเปกการแปลงไฟล์](docs/01_COMPRESSION_ENGINE.md)
+อ่านรายละเอียดเอนจินและฟอร์แมตได้ใน [สเปกการแปลงไฟล์](documentation/specifications/01_COMPRESSION_ENGINE.md)
 
 ## Acknowledgements
 
@@ -95,16 +99,16 @@ edge case, cited with `file:line`):
 
 | Agent | What it dissected | Output |
 |---|---|---|
-| **Engine analyst** | every conversion pipeline: ffmpeg argument templates, bitrate/quality math (37 exact breakpoints), ImageMagick-era image rules, ICO/GIF/Office/CD-audio chains, job lifecycle & file-safety rules | `docs/01_COMPRESSION_ENGINE.md` |
-| **Data analyst** | the XML settings format (v4 + migrations v1–v4), **all 76 default presets** cataloged row-by-row, the 24-token output-filename template engine, path validation/uniqueness rules | `docs/02_PRESETS_AND_FILES.md` |
-| **System analyst** | the Windows shell-extension protocol, CLI flags + exit codes, single-instance problems with 500-file selections, queue concurrency, every window/MVVM behavior, 154 UI strings + 29 locale files | `docs/03_QUEUE_AND_SYSTEM_CONTRACT.md` |
+| **Engine analyst** | every conversion pipeline: ffmpeg argument templates, bitrate/quality math (37 exact breakpoints), ImageMagick-era image rules, ICO/GIF/Office/CD-audio chains, job lifecycle & file-safety rules | `documentation/specifications/01_COMPRESSION_ENGINE.md` |
+| **Data analyst** | the XML settings format (v4 + migrations v1–v4), **all 76 default presets** cataloged row-by-row, the 24-token output-filename template engine, path validation/uniqueness rules | `documentation/specifications/02_PRESETS_AND_FILES.md` |
+| **System analyst** | the Windows shell-extension protocol, CLI flags + exit codes, single-instance problems with 500-file selections, queue concurrency, every window/MVVM behavior, 154 UI strings + 29 locale files | `documentation/specifications/03_QUEUE_AND_SYSTEM_CONTRACT.md` |
 
 ### Stage 2 — a hostile auditor double-checked everything
 
 A fourth agent re-verified the three specs **against the real C# source**, machine-counted
 every table (presets, extensions, error codes, locales), and fixed 22 caught defects —
 then condensed all three specs into one frozen blueprint
-(`docs/00_MASTER_BLUEPRINT_GO_WAILS.md`: shared types, 27 bound methods, event schemas,
+(`documentation/specifications/00_MASTER_BLUEPRINT_GO_WAILS.md`: shared types, 27 bound methods, event schemas,
 concurrency design) so the builders could work in parallel without drifting apart.
 
 ### Stage 3 — four builders, non-overlapping turf
@@ -123,7 +127,7 @@ each owning directories no other agent may touch:
 
 * **~250 Go tests** across 13 packages, re-run repeatedly (`-count=3`) plus a race-detector
   sweep with a portable C toolchain (4 real data races were found this way and fixed at
-  root cause — see `docs/QA_RELEASE_REPORT.md` addendum).
+  root cause — see `documentation/reports/QA_RELEASE_REPORT.md` addendum).
 * **550-file stress test** with Thai Unicode filenames, spaces and parentheses: 550/550
   outputs, every file decoded and its original UTC timestamp verified.
 * **Live Windows tests**: named-pipe burst from 25 simulated Explorer launches → collapses
@@ -142,15 +146,15 @@ never loses work · machine-counted numbers everywhere · real-binary QA instead
 
 The orchestrator + every agent ran on **Qwen3.8-Flash** via the **Charmbracelet Crush CLI**
 (~14 agent sessions, ~1,700 tool calls). The **exact prompts** used to dispatch every
-stage are archived verbatim in [`docs/prompts/`](docs/prompts/README.md) — and the
-methodology they implement comes from the user-authored phase briefs in [`prompts/`](prompts/).
-Full toolchain/version tables: [`docs/BUILD_PROCESS.md`](docs/BUILD_PROCESS.md).
+stage are archived verbatim in [agent prompts](documentation/prompts/agent/) — and the
+methodology they implement comes from the user-authored phase briefs in [methodology briefs](documentation/prompts/methodology/).
+Full toolchain/version tables: [`documentation/development/BUILD_PROCESS.md`](documentation/development/BUILD_PROCESS.md).
 
 ## Repository sitemap
 
 | Path | Role |
 |---|---|
-| `main.go`, `app*.go` | Wails host, bound methods (27 + middleware), 8 events, headless CLI dispatch |
+| `main.go`, `app*.go` | Wails host, bound methods (27 + middleware + updater), 9 events, headless CLI dispatch |
 | `internal/domain/` | frozen contracts: types, enums, DTOs, interfaces — the single source of truth |
 | `internal/config/` | Settings XML v4 load/save, v1→v4 migrations, preset CRUD, registry access |
 | `internal/pathutil/` | output-filename template engine (24 tokens), unique paths, validation |
@@ -161,14 +165,16 @@ Full toolchain/version tables: [`docs/BUILD_PROCESS.md`](docs/BUILD_PROCESS.md).
 | `internal/ipc/` | CLI parser, named-pipe single instance, 150 ms batch coalescer |
 | `internal/shell/` | context-menu registry installer (Windows 10 + 11 shapes, safe uninstall) |
 | `internal/mwmanager/` | middleware status + user-confirmed on-demand Ghostscript installer |
+| `internal/updater/` | GitHub Releases feed probe + self-update (download, verify, swap, cleanup) |
 | `cmd/shell-launcher/` | tiny GUI-subsystem helper invoked by Explorer verbs |
 | `frontend/` | React + TypeScript UI (virtualized queue, preset studio, 28 locales) |
 | `assets/` | embedded `Settings.default.xml` + `i18n/*.json` locale catalogs |
 | `build/bin/`, `build/middleware/` | release artifacts (exes, staged middleware zips) |
-| `docs/` | blueprint, specs, audit, QA, comparison, process & **prompt archive** |
-| `prompts/` | user-authored methodology briefs (phases 1→3) |
+| `documentation/` | guides, specifications, reports, development history, prompts and licensing |
+| `docs/images/` | screenshots used by the README and user guide |
+| `docs/UPDATE_FLOW.md` | self-update contract: feed, asset naming, swap mechanics, failure modes |
 | `tests/stress/` | 550-file integration suites |
-| `PROGRESS.md`, `BUILDLOG_*.md` | agent checkpoint ledgers (crash-resume playbook) |
+| `documentation/history/PROGRESS.md`, `BUILDLOG_*.md` | agent checkpoint ledgers (crash-resume playbook) |
 
 ## Quick start (portable)
 
@@ -176,7 +182,7 @@ Full toolchain/version tables: [`docs/BUILD_PROCESS.md`](docs/BUILD_PROCESS.md).
    Release zips ship `ffmpeg.exe` next to the exe (bundled, GPL-3.0).
 2. PDF presets need Ghostscript (AGPL-3.0): GConverter offers a one-click, user-confirmed
    on-demand install into your user folder (no admin rights); or place `gswin64c.exe` +
-   `gsdll64.dll` next to the exe / on PATH yourself (`docs/MIDDLEWARE_PLAN.md`).
+   `gsdll64.dll` next to the exe / on PATH yourself (`documentation/development/MIDDLEWARE_PLAN.md`).
 3. Run `gconverter.exe --register-shell-extension <path>` — or open
    `gconverter.exe --settings` and press **Register context menu**.
 4. Right-click files → **GConverter** → pick a preset. Done.
@@ -200,6 +206,39 @@ that otherwise render to a different directory, write exactly where the template
 Filename-only customizations (`(p)(f)-small`, `(p)(f) (720p)`, the `(n:i) of (n:c)` page
 counter) still group. Harnesses can force the behavior with `GCONVERTER_GROUP_OUTPUTS=0|1`.
 
+## Updating GConverter
+
+Two honest paths (full contract: `docs/UPDATE_FLOW.md`). The feed is **our** GitHub Releases —
+`https://api.github.com/repos/apkgap/GConverter/releases/latest` — not the legacy upstream
+manifest, so updates only appear once a release is published here.
+
+**In-app auto-update (default).** Open **Upgrade** in GConverter:
+
+1. **Check for updates** — compares the latest release tag (`vX.Y.Z`) with the running version
+   (one-day check cache, like the original app; offline or "no release published yet" is shown
+   as such, never as an error dialog).
+2. **Download update (≈43 MB)** — after you acknowledge the size and whether the release ships a
+   `checksums.txt` (when present, the archive's SHA-256 is verified before anything is staged;
+   when absent the app says so explicitly). The archive lands in
+   `%LOCALAPPDATA%\GConverter\update`; a live progress bar and **Cancel download** are provided.
+3. **Restart and update to X.Y.Z** — GConverter renames its own running binary aside, installs
+   the verified files over the application folder, launches the new `gconverter.exe` and exits.
+   No admin rights are ever requested; settings and user data are never touched; the Windows
+   context menu keeps working because the exe path does not change. If the folder is busy, the
+   update stays staged and finishes automatically at the next start. If the folder is not
+   writable (e.g. Program Files), the app hands off to the release page instead.
+
+**Manual update (always available).** Press **Open release page** (or the same link when the
+in-app folder is locked), download `GConverter-<ver>-win64.zip`, and extract it over the
+application folder — the portable layout means one folder, nothing else.
+
+**Release-asset convention** (maintainers — every future tag): attach
+**`GConverter-<ver>-win64.zip`** (the portable folder zipped under a single
+`GConverter-<ver>-win64/` root) **plus `checksums.txt`** (sha256 line for that zip). Tags are
+`v<MAJOR>.<MINOR>.<PATCH>`; bump the embedded version (`internal/ipc/cli.go`, `wails.json`,
+`build/windows/info.json`) in the same release commit so updated installs stop advertising
+themselves as outdated.
+
 ## Building from source
 
 ```
@@ -220,4 +259,4 @@ GPL-3.0-based port of.
 
 This program is free software: you can redistribute it and/or modify it under the terms
 of the GNU General Public License as published by the Free Software Foundation, either
-version 3 of the License, or (at your option) any later version. See `LICENSE.md`.
+version 3 of the License, or (at your option) any later version. See `documentation/licensing/LICENSE.md`.

@@ -25,3 +25,6 @@ build/middleware/
 
 # release staging
 GConverter-2.2-win64/
+
+# all release staging folders
+GConverter-*-win64/

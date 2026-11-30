@@ -33,7 +33,7 @@
 | Agent CLI | **Charmbracelet Crush CLI** (`agent_dispatch` / `agent_send` / `agent_status` + tools: view, write, edit, multiedit, grep, glob, bash [mvdan/sh], job control) |
 | Shell จริงบนเครื่อง | mvdan/sh (ไม่มี grep/sed/head/wc —บังคับใช้ file tools, ซึ่งเป็นส่วนหนึ่งของ protocol) |
 | จำนวน agents / volume | 14 agent sessions, ~1,700+ tool calls, ~10 ชั่วโมง |
-| อีก session ขนาน | มี AI session ใน IDE อื่นของผู้ใช้ร่วมแก้ (modernize เมนูเป็น numbered MUIVerb shape สำหรับ Windows 11 new-context-menu, 16-item cap) — ถูก reconcile เข้า contract ในภายหลัง (ดู BUILDLOG_SHELL.md) |
+| อีก session ขนาน | มี AI session ใน IDE อื่นของผู้ใช้ร่วมแก้ (modernize เมนูเป็น numbered MUIVerb shape สำหรับ Windows 11 new-context-menu, 16-item cap) — ถูก reconcile เข้า contract ในภายหลัง |
 
 ## 2. Methodology — เทคนิคที่ใช้ (และทำไม)
 
@@ -44,7 +44,7 @@
 3. **Anti-slop mandate**: ห้าม TODO/`...`/etc./coverage แบบตัวอย่าง — สแกน forbidden-token
    เป็น gate ทุกเฟส; ตารางต้องครบจำนวนจริง (preset 76 = 76 แถว, ตรวจด้วยเครื่อง)
 4. **Non-overlapping write scopes**: แต่ละ agent ถือ directory ของตัวเอง + checkpoint file
-   (`BUILDLOG_X.md`) — 4 workers ขนานโดยไม่ชนกัน, crash-safe resume ผ่าน `documentation/history/PROGRESS.md`
+   ใช้บันทึกสถานะเพื่อประสานงานและทำงานต่อได้เมื่อเซสชันหยุด
 5. **Machine-verified counts**: ทุกตัวเลข (76 presets, 62 extensions, 154 keys, 10 error codes,
    28 locales) compute จาก source จริงสองทาง แล้ว cross-check กัน
 6. **Contract-first parallel build**: `docs/00_MASTER_BLUEPRINT` ล็อก domain types + 27 bound
@@ -76,4 +76,3 @@
 
 - Prompt จริงทุกฉบับ: [`docs/prompts/`](../../docs/prompts/README.md) + ต้นฉบับ methodology: [`../prompts/`](../../prompts/)
 - เหตุผลทาง license: [LICENSE.md](../licensing/LICENSE.md), [THIRD_PARTY.md](../licensing/THIRD_PARTY.md), [GPL_CLEANROOM_ROADMAP.md](../licensing/GPL_CLEANROOM_ROADMAP.md)
-- Resume playbook: [../PROGRESS.md](../history/PROGRESS.md)

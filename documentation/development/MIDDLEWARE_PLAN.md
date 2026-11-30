@@ -3,7 +3,7 @@
 > Status: implementation plan + verified source manifest for the release task (2026-11-28/29).
 > Owner scope: `internal/mwmanager/**`, `internal/converter/middleware.go` (resolution-order
 > extension), `app_middleware.go`, `frontend/wailsjs/**`, `frontend/src/lib/middleware.ts`,
-> `documentation/licensing/THIRD_PARTY.md`, `README.md`, this file, `documentation/history/BUILDLOG_MW.md`.
+> `documentation/licensing/THIRD_PARTY.md`, `README.md`, and this file.
 > Related: docs/00 § 7.6 (resolution order, extended below), docs/00 § 5.2/§ 5.3 (frozen bound
 > surface — this plan ADDS three bound methods + one event; nothing frozen changes),
 > docs/QA_RELEASE_REPORT.md § 12 (the "optional future slim paths" appendix this plan executes).
@@ -121,7 +121,7 @@ Sub-layouts `ffmpeg/ffmpeg.exe`, `gs/gswin64c.exe`, `gs/gsdll64.dll` are probed 
 
 ## 4. Status model & events
 
-`internal/mwmanager` (package ledger in BUILDLOG_MW.md):
+`internal/mwmanager`:
 
 * `Status{name, state, path?, source?, version?, error?, percent?}` — JSON tags exactly as shown;
   states `found | missing | installing | error`; path/source/version set on found, error set on

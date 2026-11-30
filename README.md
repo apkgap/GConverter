@@ -174,7 +174,6 @@ Full toolchain/version tables: [`documentation/development/BUILD_PROCESS.md`](do
 | `docs/images/` | screenshots used by the README and user guide |
 | `docs/UPDATE_FLOW.md` | self-update contract: feed, asset naming, swap mechanics, failure modes |
 | `tests/stress/` | 550-file integration suites |
-| `documentation/history/PROGRESS.md`, `BUILDLOG_*.md` | agent checkpoint ledgers (crash-resume playbook) |
 
 ## Quick start (portable)
 

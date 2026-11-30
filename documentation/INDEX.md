@@ -50,16 +50,6 @@
 - [03_PHASE2_BUILD_SWARM](prompts/methodology/03_PHASE2_BUILD_SWARM.md)
 - [04_PHASE3_INTEGRATION_QA](prompts/methodology/04_PHASE3_INTEGRATION_QA.md)
 
-## ประวัติและบันทึกการทำงาน
-
-- [BUILDLOG_A](history/BUILDLOG_A.md)
-- [BUILDLOG_B](history/BUILDLOG_B.md)
-- [BUILDLOG_C](history/BUILDLOG_C.md)
-- [BUILDLOG_D](history/BUILDLOG_D.md)
-- [BUILDLOG_MW](history/BUILDLOG_MW.md)
-- [BUILDLOG_SHELL](history/BUILDLOG_SHELL.md)
-- [PROGRESS](history/PROGRESS.md)
-
 ## ใบอนุญาตและข้อกำหนด
 
 - [GPL_CLEANROOM_ROADMAP](licensing/GPL_CLEANROOM_ROADMAP.md)

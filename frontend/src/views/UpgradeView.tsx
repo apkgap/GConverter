@@ -22,6 +22,7 @@ import {
 import type { UpdaterStatus } from '../lib/updater';
 import { useUiStore } from '../stores/uiStore';
 import { STATE_COLORS } from '../lib/theme';
+import { SkeletonBlock, SkeletonLine, SkeletonRegion } from '../components/Skeleton';
 import { t } from '../i18n/translate';
 
 const toMB = (bytes: number): string => (bytes / (1024 * 1024)).toFixed(1);
@@ -30,6 +31,10 @@ export function UpgradeView(): JSX.Element {
   const [info, setInfo] = useState<UpgradeInfoDTO | null>(null);
   const [status, setStatus] = useState<UpdaterStatus | null>(null);
   const [checking, setChecking] = useState(true);
+  // True after the FIRST GetUpdateStatus round-trip resolves or rejects — while false and
+  // status is still null, the view shows skeleton blocks instead of guessing the idle branch
+  // (later refresh()es never unset it, so progress-driven updates don't flash skeletons).
+  const [statusSettled, setStatusSettled] = useState(false);
   const [error, setError] = useState('');
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -37,7 +42,10 @@ export function UpgradeView(): JSX.Element {
 
   const refresh = useCallback((): void => {
     // The dev/mock harness has no updater bridge; the view then degrades to the old URL flow.
-    getUpdateStatus().then(setStatus).catch(() => setStatus(null));
+    getUpdateStatus()
+      .then(setStatus)
+      .catch(() => setStatus(null))
+      .finally(() => setStatusSettled(true));
   }, []);
 
   const check = useCallback((): void => {
@@ -113,9 +121,35 @@ export function UpgradeView(): JSX.Element {
             {error}
           </div>
         ) : checking ? (
-          <div className="text-xs italic text-fc-secondary">{t('DownloadingChangeLog')}</div>
+          // Feed probe in flight — a skeleton result card (version lines + announcement pill +
+          // button bar) mirroring the loaded card's shell, distinct from the settled
+          // noRelease/checkError states rendered below.
+          <SkeletonRegion
+            labelKey="DownloadingChangeLog"
+            className="space-y-4 rounded-xl border border-fc-tileBorder bg-fc-window p-4"
+          >
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <SkeletonLine className="h-3.5 w-28 justify-self-start" />
+              <SkeletonLine className="h-3.5 w-16 justify-self-end" />
+              <SkeletonLine className="h-3.5 w-24 justify-self-start" />
+              <SkeletonLine className="h-3.5 w-16 justify-self-end" />
+            </div>
+            <SkeletonBlock className="h-7 w-full rounded-md" />
+            <div className="space-y-2">
+              <SkeletonLine className="mx-auto h-3 w-3/4" />
+              <SkeletonLine className="mx-auto h-3.5 w-5/6" />
+              <SkeletonBlock className="h-9 w-full rounded-lg" />
+            </div>
+          </SkeletonRegion>
         ) : info === null ? (
-          status?.noRelease ? (
+          status === null && !statusSettled ? (
+            // First GetUpdateStatus snapshot pending (checkForUpgrade resolved with no DTO) —
+            // noRelease / checkError / up-to-date are all unknowable until it lands.
+            <SkeletonRegion labelKey="UpdateChecking" className="space-y-2.5 rounded-lg border border-fc-tileBorder bg-fc-window p-3">
+              <SkeletonLine className="mx-auto h-3.5 w-2/3" />
+              <SkeletonLine className="mx-auto h-3 w-1/2" />
+            </SkeletonRegion>
+          ) : status?.noRelease ? (
             <div className="flex items-start justify-center gap-2 rounded-lg border border-fc-tileBorder bg-fc-window p-3 text-xs font-medium text-fc-text">
               <CircleAlert size={16} className="mt-0.5 shrink-0" /> {t('UpdateNoRelease')}
             </div>
@@ -200,6 +234,15 @@ export function UpgradeView(): JSX.Element {
                       </button>
                     ) : null}
                   </div>
+                ) : status === null && !statusSettled ? (
+                  // Status snapshot still pending — the checksum note / ack checkbox / sized
+                  // download button all depend on it; skeleton the button bar instead of
+                  // rendering "Download update (? MB)" from guessed defaults.
+                  <SkeletonRegion labelKey="UpdateChecking" className="space-y-2.5">
+                    <SkeletonLine className="mx-auto h-3 w-3/4" />
+                    <SkeletonLine className="mx-auto h-3.5 w-5/6" />
+                    <SkeletonBlock className="h-9 w-full rounded-lg" />
+                  </SkeletonRegion>
                 ) : (
                   <div className="space-y-2">
                     <p className="text-[11px] text-fc-secondary">

@@ -9,7 +9,7 @@
 // Footer: Save (SaveSettings → settings:changed) and Ok/Close (RevertSettings — the legacy
 // "close without save", with the VM-staleness bug fixed by always rebuilding the draft).
 
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Copy, Download, FolderPlus, Plus, Save, Trash2, Upload } from 'lucide-react';
 import {
   useSettingsStore,
@@ -21,6 +21,7 @@ import { useUiStore } from '../stores/uiStore';
 import { PresetTree, applyFolderRename } from '../components/PresetTree';
 import { ExtensionMatrix } from '../components/ExtensionMatrix';
 import { OutputTypeMatrix } from '../components/OutputTypeMatrix';
+import { SkeletonBlock, SkeletonLine, SkeletonRegion, SkeletonTreeNode } from '../components/Skeleton';
 import { presetNameError, fullNameParts, joinFullName } from '../lib/validation';
 import {
   OUTPUT_CATEGORY_HEADERS,
@@ -152,6 +153,7 @@ export function SettingsView(): JSX.Element {
 
 function PresetsTab(): JSX.Element {
   const settings = useSettingsStore((s) => s.settings);
+  const lastError = useSettingsStore((s) => s.lastError);
   const selection = useSettingsStore((s) => s.selection);
   const addFolder = useSettingsStore((s) => s.addFolder);
   const addPreset = useSettingsStore((s) => s.addPreset);
@@ -164,6 +166,10 @@ function PresetsTab(): JSX.Element {
   const [feedback, setFeedback] = useState('');
 
   const presets = useMemo(() => settings?.presets ?? [], [settings]);
+  // No draft in the store yet and the SettingsView load effect can still succeed → skeleton.
+  // Never flashes once hydrated (App-boot applyExternal or load()), and a failed load falls
+  // through to the real empty tree + the error banner instead of a permanent skeleton.
+  const treeLoading = settings === null && lastError === null;
   const selectedPreset =
     selection !== null && selection.kind === 'preset'
       ? presets.find((p) => p.fullName === selection.path)
@@ -175,7 +181,9 @@ function PresetsTab(): JSX.Element {
       <aside className="fc-preset-library flex min-w-0 flex-col bg-fc-window">
         <div className="flex items-center justify-between gap-2 border-b border-fc-controlBorder px-3 py-2.5">
           <h2 className="text-sm font-semibold">{t('ConversionPresets')}</h2>
-          <span className="rounded bg-fc-tileHover px-1.5 py-0.5 text-xs tabular-nums text-fc-secondary">{presets.length}</span>
+          <span className="rounded bg-fc-tileHover px-1.5 py-0.5 text-xs tabular-nums text-fc-secondary">
+            {treeLoading ? <SkeletonLine className="inline-block h-3 w-5 align-middle" /> : presets.length}
+          </span>
         </div>
         <div className="flex flex-wrap gap-1 px-2 py-2">
           <ToolButton
@@ -220,7 +228,18 @@ function PresetsTab(): JSX.Element {
           />
         </div>
         <div className="fc-preset-list fc-scroll min-h-0 overflow-y-auto px-2 pb-2">
-          <PresetTree presets={presets} />
+          {treeLoading ? (
+            <SkeletonRegion labelKey="LoadingPresets" className="fc-tree space-y-0.5 py-1 text-sm">
+              <SkeletonTreeNode depth={0} kind="folder" />
+              <SkeletonTreeNode depth={1} hasTag />
+              <SkeletonTreeNode depth={1} />
+              <SkeletonTreeNode depth={0} kind="folder" />
+              <SkeletonTreeNode depth={1} />
+              <SkeletonTreeNode depth={0} />
+            </SkeletonRegion>
+          ) : (
+            <PresetTree presets={presets} />
+          )}
         </div>
         <details className="group shrink-0 border-t border-fc-controlBorder">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-xs font-medium text-fc-text hover:bg-fc-tileHover">
@@ -587,6 +606,7 @@ const DISPLAY_PRESET_ICONS_KEY = 'fc.displayPresetIcons';
 
 function ApplicationTab(): JSX.Element {
   const settings = useSettingsStore((s) => s.settings);
+  const lastError = useSettingsStore((s) => s.lastError);
   const setGlobal = useSettingsStore((s) => s.setGlobal);
   const setBootError = useUiStore((s) => s.setBootError);
   const [shellStatus, setShellStatus] = useState('');
@@ -599,7 +619,21 @@ function ApplicationTab(): JSX.Element {
   });
 
   if (settings === null) {
-    return <div className="text-sm italic text-fc-secondary">…</div>;
+    if (lastError !== null) {
+      return <div className="text-sm italic text-fc-secondary">…</div>;
+    }
+    // Structural load of the settings document: mirror the label+control stack of the loaded
+    // form (text-sm labels h-3.5, selects/inputs h-9 in a max-w-2xl column).
+    return (
+      <SkeletonRegion labelKey="LoadingPresets" className="max-w-2xl space-y-4 text-sm">
+        {['w-20', 'w-64', 'w-56', 'w-72', 'w-40'].map((width) => (
+          <div key={width} className="space-y-1.5">
+            <SkeletonLine className={`h-3.5 ${width}`} />
+            <SkeletonBlock className="h-9 w-full max-w-md rounded-md" />
+          </div>
+        ))}
+      </SkeletonRegion>
+    );
   }
 
   const duration = settings.durationBetweenEndOfConversionsAndApplicationExit;
@@ -777,16 +811,36 @@ function ApplicationTab(): JSX.Element {
 function AboutTab(): JSX.Element {
   const [info, setInfo] = useState<AppInfoDTO | null>(null);
   const [upgrade, setUpgrade] = useState<UpgradeInfoDTO | null>(null);
+  // Distinguishes "GetAppInfo still in flight" from "it failed / returned nothing" — the
+  // skeleton only covers the flight; a settled failure falls back to the links/copyright block
+  // (the error itself already surfaces through the boot-error banner).
+  const [appInfoSettled, setAppInfoSettled] = useState(false);
 
   useEffect(() => {
-    api.getAppInfo().then(setInfo).catch((e: unknown) => useUiStore.getState().setBootError(errorMessage(e)));
+    api
+      .getAppInfo()
+      .then(setInfo)
+      .catch((e: unknown) => useUiStore.getState().setBootError(errorMessage(e)))
+      .finally(() => setAppInfoSettled(true));
     api.checkForUpgrade().then(setUpgrade).catch(() => setUpgrade(null));
   }, []);
 
   return (
     <div className="max-w-2xl space-y-3 text-sm">
       {info === null ? (
-        <div className="italic text-fc-secondary">…</div>
+        appInfoSettled ? null : (
+          // Mirrors the loaded dl below: 9 label/value rows in the same grid
+          // (grid-cols-[14rem_1fr] gap-x-4) — the ffmpeg/ghostscript/middleware rows included,
+          // which is where the middleware discovery status surfaces. Neutral bars, no fake paths.
+          <SkeletonRegion labelKey="LoadingAppInfo" className="grid grid-cols-[14rem_1fr] gap-x-4 gap-y-1.5">
+            {Array.from({ length: 9 }, (_, index) => index).map((row) => (
+              <Fragment key={row}>
+                <SkeletonLine className="h-3.5 w-28" />
+                <SkeletonLine className="h-3 w-full max-w-lg" />
+              </Fragment>
+            ))}
+          </SkeletonRegion>
+        )
       ) : (
         <dl className="grid grid-cols-[14rem_1fr] gap-x-4 gap-y-1">
           {(

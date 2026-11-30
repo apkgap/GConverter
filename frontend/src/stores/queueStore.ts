@@ -24,6 +24,13 @@ interface QueueState {
   summary: QueueSummaryDTO;
   /** batch `generatedAt` of the newest flush — the shared "now" for ETA math. */
   lastBatchTime: number;
+  /**
+   * True once the first real server state has landed (initial GetJobs hydration or any
+   * `jobs:batch-updated` flush). Views gate their skeleton on `!hydrated` so a genuinely empty
+   * queue renders the drop-zone instead of fake loading rows — and re-renders never re-show the
+   * skeleton (clear() keeps the flag; data is known, just empty).
+   */
+  hydrated: boolean;
   applyBatch: (batch: BatchProgressDTO) => void;
   applySummary: (summary: QueueSummaryDTO) => void;
   replaceAll: (jobs: JobDTO[]) => void;
@@ -66,6 +73,7 @@ export const useQueueStore = create<QueueState>((set, get) => ({
   byId: {},
   summary: EMPTY_SUMMARY,
   lastBatchTime: Date.now(),
+  hydrated: false,
   applyBatch: (batch) => {
     const prev = get();
     let byId = prev.byId;
@@ -94,6 +102,7 @@ export const useQueueStore = create<QueueState>((set, get) => ({
       ids: touched ? ids : prev.ids,
       summary: batch.totals ?? (touched ? deriveSummary(byId) : prev.summary),
       lastBatchTime: Number.isNaN(batchTime) ? Date.now() : batchTime,
+      hydrated: true,
     });
   },
   applySummary: (summary) => set({ summary }),
@@ -111,6 +120,7 @@ export const useQueueStore = create<QueueState>((set, get) => ({
       ids,
       summary: jobs.length === 0 ? EMPTY_SUMMARY : deriveSummary(byId),
       lastBatchTime: Date.now(),
+      hydrated: true,
     });
   },
   clear: () => set({ ids: [], byId: {}, summary: EMPTY_SUMMARY, lastBatchTime: Date.now() }),

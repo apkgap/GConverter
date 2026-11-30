@@ -76,6 +76,15 @@ export const UI_STRINGS = {
   UpdateNoRelease: { en: "No GitHub release has been published for GConverter yet — there is nothing to download.", th: "ยังไม่มีรีลีส GitHub ของ GConverter — ยังไม่มีอัปเดตให้ดาวน์โหลด" },
   UpdateOpenReleasePage: { en: "Open release page", th: "เปิดหน้ารีลีส" },
   UpdateBytes: { en: "{0} of {1} MB", th: "{0} จาก {1} MB" },
+  // Skeleton-loading regions (components/Skeleton.tsx) — the aria labels read once when a view
+  // is waiting for its first server state. Other locales fall back to EN via UI_STRINGS lookup.
+  Loading: { en: "Loading…", th: "กำลังโหลด…" },
+  AppVersionChip: { en: "Application version", th: "เวอร์ชันของโปรแกรม" },
+  LoadingQueue: { en: "Loading the conversion queue", th: "กำลังโหลดคิวการแปลง" },
+  LoadingPresets: { en: "Loading presets and settings", th: "กำลังโหลดพรีเซ็ตและการตั้งค่า" },
+  LoadingAppInfo: { en: "Loading application information", th: "กำลังโหลดข้อมูลของโปรแกรม" },
+  LoadingLogEntries: { en: "Loading log entries", th: "กำลังโหลดรายการบันทึก" },
+  UpdateChecking: { en: "Checking for updates", th: "กำลังตรวจสอบการอัปเดต" },
 } as const;
 
 export type UiStringKey = keyof typeof UI_STRINGS;

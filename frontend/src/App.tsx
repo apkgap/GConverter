@@ -18,12 +18,14 @@ import { useSettingsStore } from './stores/settingsStore';
 import { useUiStore } from './stores/uiStore';
 import { ensureLocalesLoaded, rememberLanguage, resolveLanguageCode, t, useI18nStore } from './i18n/translate';
 import { AutoExitBanner, requestCancelAutoExit } from './components/AutoExitBanner';
+import { SkeletonCircle, SkeletonLine, SkeletonRegion } from './components/Skeleton';
 import { QueueView } from './views/QueueView';
 import { SettingsView } from './views/SettingsView';
 import { DiagnosticsView } from './views/DiagnosticsView';
 import { HelpView } from './views/HelpView';
 import { UpgradeView } from './views/UpgradeView';
 import { WindowDiagnostics, WindowHelp, WindowMain, WindowSettings, WindowUpgrade, type WindowName } from './types/domain';
+import type { AppInfoDTO } from './types/domain';
 import type { I18nKey } from './i18n/catalog';
 import type { UiStringKey } from './i18n/uiCatalog';
 
@@ -60,7 +62,26 @@ export default function App(): JSX.Element {
   const dropStatus = useUiStore((s) => s.dropStatus);
   const setDropStatus = useUiStore((s) => s.setDropStatus);
   const [booted, setBooted] = useState(false);
+  // Identity chip (header, right side). GetAppInfo is a cheap local struct — no network — but on
+  // slow cold starts (WebView2 init) it still lands after first paint, so the chip renders a
+  // matching skeleton until it does.
+  const [appInfo, setAppInfo] = useState<AppInfoDTO | null>(null);
   const dragCounter = useRef(0);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .getAppInfo()
+      .then((info) => {
+        if (alive) {
+          setAppInfo(info);
+        }
+      })
+      .catch(() => undefined); // boot error surfaces via the main hydration path — chip just hides
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const diagErrors = useDiagnosticsStore((s) => s.rows.filter((r) => r.level === 'error').length);
   const applyBatch = useQueueStore((s) => s.applyBatch);
@@ -328,8 +349,26 @@ export default function App(): JSX.Element {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center border-b border-fc-controlBorder bg-fc-background px-3 lg:px-5">
-          <h1 className="text-base font-semibold text-fc-text">{t(NAV_ITEMS.find((item) => item.page === page)?.label ?? 'ConversionQueueTitle')}</h1>
+        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-fc-controlBorder bg-fc-background px-3 lg:px-5">
+          <h1 className="min-w-0 truncate text-base font-semibold text-fc-text">{t(NAV_ITEMS.find((item) => item.page === page)?.label ?? 'ConversionQueueTitle')}</h1>
+          {appInfo === null ? (
+            <SkeletonRegion
+              labelKey="LoadingAppInfo"
+              className="ml-auto hidden shrink-0 items-center gap-1.5 rounded-md bg-fc-tileHover/70 px-2.5 py-1 md:flex"
+            >
+              <SkeletonCircle size={12} />
+              <SkeletonLine className="h-2.5 w-24" />
+            </SkeletonRegion>
+          ) : (
+            <span
+              className="ml-auto hidden h-[26px] shrink-0 items-center gap-1.5 rounded-md bg-fc-tileHover/70 px-2.5 text-[11px] font-medium tabular-nums text-fc-secondary md:flex"
+              dir="ltr"
+              title={`${t('AppVersionChip')} — ${appInfo.platform}`}
+            >
+              <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-fc-main" />
+              GConverter v{appInfo.version}
+            </span>
+          )}
         </header>
 
         <AutoExitBanner />

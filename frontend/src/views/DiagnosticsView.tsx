@@ -6,16 +6,35 @@
 // 500-job log storms; auto-scroll follows the tail and pauses when the user scrolls up
 // (react-virtual scrollToIndex on new entries while `autoScroll` is true).
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Copy, Download, Eraser } from 'lucide-react';
 import { useDiagnosticsStore, visibleRows, rowsToText, type LevelFilter } from '../stores/diagnosticsStore';
 import { api, errorMessage } from '../lib/wails';
 import { useUiStore } from '../stores/uiStore';
+import { SkeletonLine, SkeletonRegion } from '../components/Skeleton';
 import { t } from '../i18n/translate';
 
 const ROW_H = 28;
 const OVERSCAN = 16;
+
+// Deterministic widths for the pre-first-batch placeholder rows (timestamp + thread + message
+// columns of the real rows, mirrored at ROW_H pitch). Neutral bars only — no fake timestamps,
+// thread names or counts (the real columns are w-36 thread + truncate message).
+const LOG_SKELETON_SHAPES: readonly { message: string }[] = [
+  { message: 'w-1/2' },
+  { message: 'w-2/3' },
+  { message: 'w-1/3' },
+  { message: 'w-3/5' },
+  { message: 'w-2/5' },
+  { message: 'w-1/2' },
+  { message: 'w-1/4' },
+  { message: 'w-2/3' },
+  { message: 'w-1/2' },
+  { message: 'w-1/3' },
+  { message: 'w-3/5' },
+  { message: 'w-2/5' },
+];
 
 export function DiagnosticsView(): JSX.Element {
   const rows = useDiagnosticsStore((s) => s.rows);
@@ -31,12 +50,24 @@ export function DiagnosticsView(): JSX.Element {
   const setBootError = useUiStore((s) => s.setBootError);
 
   const parentRef = useRef<HTMLDivElement | null>(null);
+  // Skeleton until the log has SOMETHING definitive: rows already in the store (returning to the
+  // view — no hydration flash), the first streamed entry, or a settled GetDiagnosticsLogs call
+  // (resolve or reject ⇒ the app simply has not logged yet, and the real empty panel shows).
+  const [logSettled, setLogSettled] = useState(
+    () => useDiagnosticsStore.getState().rows.length > 0 || useDiagnosticsStore.getState().tabs.length > 0,
+  );
 
   useEffect(() => {
     api
       .getDiagnosticsLogs()
-      .then(setTabs)
-      .catch((e: unknown) => setBootError(errorMessage(e)));
+      .then((loadedTabs) => {
+        setTabs(loadedTabs);
+        setLogSettled(true);
+      })
+      .catch((e: unknown) => {
+        setBootError(errorMessage(e));
+        setLogSettled(true);
+      });
   }, [setTabs, setBootError]);
 
   const shown = useMemo(() => visibleRows(rows, levelFilter, threadFilter), [rows, levelFilter, threadFilter]);
@@ -142,7 +173,18 @@ export function DiagnosticsView(): JSX.Element {
         </div>
 
         <div ref={parentRef} onScroll={onScroll} className="fc-scroll min-h-0 flex-1 overflow-auto bg-[#0D0E12] p-2">
-          <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+          {shown.length === 0 && !logSettled ? (
+            <SkeletonRegion labelKey="LoadingLogEntries" className="px-0 py-1">
+              {LOG_SKELETON_SHAPES.map((shape, index) => (
+                <div key={index} aria-hidden="true" className="flex items-center gap-2.5 px-2" style={{ height: ROW_H }}>
+                  <SkeletonLine className="h-2.5 w-16" />
+                  <SkeletonLine className="h-2.5 w-36" />
+                  <SkeletonLine className={`h-2.5 ${shape.message}`} />
+                </div>
+              ))}
+            </SkeletonRegion>
+          ) : (
+            <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
             {virtualizer.getVirtualItems().map((vi) => {
               const row = shown[vi.index];
               if (row === undefined) {
@@ -166,7 +208,8 @@ export function DiagnosticsView(): JSX.Element {
                 </div>
               );
             })}
-          </div>
+            </div>
+          )}
         </div>
 
         {tabs.length > 0 && (

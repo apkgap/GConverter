@@ -391,17 +391,17 @@ func (f *fakeUpdaterEngine) Start(context.Context)                              
 func (f *fakeUpdaterEngine) OnTerminated(func(domain.ConversionJobsTerminated)) {}
 
 func TestUpgradeFeedDrivesDTOAndStatus(t *testing.T) {
-	app, _, _ := updaterApp(t, "v2.2.2", updaterZip(t, "2.2.2"), nil)
+	app, _, _ := updaterApp(t, "v2.2.3", updaterZip(t, "2.2.3"), nil)
 	info, err := app.CheckForUpgrade()
 	if err != nil || info == nil {
 		t.Fatalf("CheckForUpgrade must surface the release, got (%v, %v)", info, err)
 	}
-	if info.Latest != "2.2.2" || info.Installed != ipc.FullVersionString() || !info.Available ||
+	if info.Latest != "2.2.3" || info.Installed != ipc.FullVersionString() || !info.Available ||
 		!strings.HasPrefix(info.URL, "https://github.com/apkgap/GConverter/releases/tag/") {
 		t.Fatalf("frozen UpgradeInfoDTO mapping wrong: %+v", info)
 	}
 	st := app.GetUpdateStatus()
-	if st.NewVersion != "2.2.2" || st.AssetName != "GConverter-2.2.2-win64.zip" ||
+	if st.NewVersion != "2.2.3" || st.AssetName != "GConverter-2.2.3-win64.zip" ||
 		st.AssetSize == 0 || !st.HasChecksum || st.State != updater.StateIdle {
 		t.Fatalf("pre-download release fields must reach the UI: %+v", st)
 	}
@@ -421,7 +421,7 @@ func TestUpgradeNoReleaseIsCleanCannotCheckState(t *testing.T) {
 
 func TestUpgradeDownloadGateApplyAndRestartGuard(t *testing.T) {
 	engine := &fakeUpdaterEngine{jobs: []domain.JobDTO{{ID: "j1", State: domain.StateInProgress}}}
-	app, staging, exe := updaterApp(t, "v2.2.2", updaterZip(t, "2.2.2"), engine)
+	app, staging, exe := updaterApp(t, "v2.2.3", updaterZip(t, "2.2.3"), engine)
 	if _, err := app.CheckForUpgrade(); err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestUpgradeDownloadGateApplyAndRestartGuard(t *testing.T) {
 		t.Fatalf("apply: %v", err)
 	}
 	got, err := os.ReadFile(exe)
-	if err != nil || string(got) != "NEW-EXE-2.2.2" {
+	if err != nil || string(got) != "NEW-EXE-2.2.3" {
 		t.Fatalf("swap did not land the new exe: %q %v", got, err)
 	}
 	if _, err := os.Stat(filepath.Join(staging, "pending-swap.json")); !os.IsNotExist(err) {

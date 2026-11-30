@@ -1,15 +1,15 @@
 {
   "fixed": {
-    "file_version": "1.0.0"
+    "file_version": "2.2.2"
   },
   "info": {
     "0000": {
       "CompanyName": "apkgap",
       "FileDescription": "GConverter",
-      "FileVersion": "1.0.0",
+      "FileVersion": "2.2.2",
       "LegalCopyright": "Copyright © apkgap 2026",
       "ProductName": "GConverter",
-      "ProductVersion": "1.0.0"
+      "ProductVersion": "2.2.2"
     }
   }
 }

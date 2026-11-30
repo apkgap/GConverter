@@ -24,12 +24,13 @@ import (
 	"github.com/apkgap/gconverter/internal/domain"
 )
 
-// Application identity constants (legacy Application.xaml.cs:38-43: Major=2, Minor=2, Patch=0).
-// The Go port mirrors the legacy release it reproduces.
+// Application identity constants. The port tracks the legacy release it reproduces
+// (File Converter 2.2.0) in Major.Minor; Patch is GConverter's own release counter,
+// kept in sync with wails.json/build info and the GitHub tag (v2.2.2 == 2.2.2).
 const (
 	VersionMajor = 2
 	VersionMinor = 2
-	VersionPatch = 0
+	VersionPatch = 2
 )
 
 // VersionString renders the application version with the legacy .NET Version.ToString() rule:

@@ -322,10 +322,10 @@ func TestIngestSecondInstanceResolvesRelativeListInWorkingDir(t *testing.T) {
 }
 
 func TestVersionHelpers(t *testing.T) {
-	if VersionString() != "2.2" {
+	if VersionString() != "2.2.2" {
 		t.Fatalf("legacy Version.ToString omits a zero patch: got %q", VersionString())
 	}
-	if FullVersionString() != "2.2.0" {
+	if FullVersionString() != "2.2.2" {
 		t.Fatalf("got %q", FullVersionString())
 	}
 	if got := (UnknownPresetError("To Xyz")).Error(); got != "Invalid conversion preset 'To Xyz'. (code 0x2)" {
@@ -414,8 +414,8 @@ func TestRunHeadlessVersion(t *testing.T) {
 	if !handled || code != 0 {
 		t.Fatalf("handled=%v code=0x%X", handled, code)
 	}
-	if out.String() != "2.2\n" {
-		t.Fatalf("stdout = %q, want \"2.2\\n\" (legacy Version.ToString parity)", out.String())
+	if out.String() != "2.2.2\n" {
+		t.Fatalf("stdout = %q, want \"2.2.2\\n\" (current release version)", out.String())
 	}
 	if errOut.Len() != 0 {
 		t.Fatalf("unexpected stderr %q", errOut.String())

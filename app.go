@@ -29,6 +29,7 @@ import (
 
 	"github.com/apkgap/gconverter/internal/domain"
 	"github.com/apkgap/gconverter/internal/ipc"
+	"github.com/apkgap/gconverter/internal/updater"
 )
 
 // AppDeps injects the frozen worker interfaces. Every field is consumed through internal/domain
@@ -107,6 +108,10 @@ type App struct {
 
 	// upgrade service state (docs/03 § 4.6; defects A1–A3 deliberately NOT ported)
 	upgrade *domain.UpgradeInfoDTO
+
+	// self-update state (docs/UPDATE_FLOW.md) — lazily built by updaterService in
+	// app_upgrade.go; tests may pre-set it to a fake-feed manager
+	updater *updater.Manager
 
 	// window/navigation bookkeeping (§ 4.1 idempotency + cascade close)
 	shown      map[string]bool
@@ -374,6 +379,11 @@ func (a *App) startup(ctx context.Context) {
 	if s := a.currentSettings(); s != nil && s.CheckUpgradeAtStartup {
 		go a.upgradeStartupRoutine()
 	}
+
+	// Self-update housekeeping (docs/UPDATE_FLOW.md § Startup): sweep renamed-old-exe remnants +
+	// stale staging, then finish a deferred swap a previous locked session left behind (a
+	// successful deferred swap relaunches the updated binary and exits this process).
+	go a.upgradeMaintenance()
 }
 
 func (a *App) upgradeStartupRoutine() {

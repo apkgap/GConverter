@@ -1,9 +1,17 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +19,7 @@ import (
 	"github.com/apkgap/gconverter/internal/config"
 	"github.com/apkgap/gconverter/internal/domain"
 	"github.com/apkgap/gconverter/internal/ipc"
+	"github.com/apkgap/gconverter/internal/updater"
 )
 
 // Root-boundary smoke tests: the embed trio, the open-issue-#2 mapper, catalog resolution and
@@ -282,5 +291,173 @@ func TestPreStartupIngestBuffersAndDrains(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("post-coalescer ingest never flushed")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// self-update boundary (docs/UPDATE_FLOW.md; internal/updater owns the pipeline tests)
+// ---------------------------------------------------------------------------
+
+func updaterZip(t *testing.T, version string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	root := "GConverter-" + version + "-win64/"
+	for name, content := range map[string][]byte{
+		root + "gconverter.exe":          []byte("NEW-EXE-" + version),
+		root + "gconverter-launcher.exe": []byte("NEW-LAUNCHER-" + version),
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// updaterApp wires an App whose updater points at a loopback fake GitHub + temp folders. zip ==
+// nil → the feed answers 404 (the "no release published yet" reality until the first tag).
+func updaterApp(t *testing.T, tag string, zipBytes []byte, engine domain.ServiceAPI) (*App, string, string) {
+	t.Helper()
+	staging := t.TempDir()
+	appDir := t.TempDir()
+	exe := filepath.Join(appDir, "gconverter.exe")
+	if err := os.WriteFile(exe, []byte("OLD-EXE"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var srv *httptest.Server
+	mux := http.NewServeMux()
+	mux.HandleFunc("/latest", func(w http.ResponseWriter, r *http.Request) {
+		if zipBytes == nil {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintf(w, `{"tag_name":%q,"html_url":"https://github.com/apkgap/GConverter/releases/tag/%s","assets":[
+			{"name":"GConverter-%s-win64.zip","size":%d,"browser_download_url":"%s/zip"},
+			{"name":"checksums.txt","size":10,"browser_download_url":"%s/sums"}]}`,
+			tag, tag, strings.TrimPrefix(tag, "v"), len(zipBytes), srv.URL, srv.URL)
+	})
+	mux.HandleFunc("/sums", func(w http.ResponseWriter, r *http.Request) {
+		if zipBytes == nil {
+			http.NotFound(w, r)
+			return
+		}
+		sum := sha256.Sum256(zipBytes)
+		fmt.Fprintf(w, "%x  GConverter-%s-win64.zip\n", sum, strings.TrimPrefix(tag, "v"))
+	})
+	mux.HandleFunc("/zip", func(w http.ResponseWriter, r *http.Request) {
+		if zipBytes == nil {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(zipBytes)
+	})
+	srv = httptest.NewTLSServer(mux)
+	t.Cleanup(srv.Close)
+
+	app := NewApp(defaultSettingsXML, localeFS, AppDeps{Engine: engine})
+	var exits []int
+	app.updater = updater.New(updater.Options{
+		FeedURL:      srv.URL + "/latest",
+		Client:       srv.Client(),
+		AllowedHosts: map[string]bool{"127.0.0.1": true},
+		StagingDir:   func() string { return staging },
+		AppDir:       func() string { return appDir },
+		ExePath:      func() string { return exe },
+		Current:      func() (int, int, int) { return ipc.VersionMajor, ipc.VersionMinor, ipc.VersionPatch },
+		Relaunch:     func() error { return nil },
+		Exit:         func(code int) { exits = append(exits, code) },
+	})
+	return app, staging, exe
+}
+
+// fakeUpdaterEngine answers the frozen ServiceAPI with a fixed job list (ApplyUpdate guard).
+type fakeUpdaterEngine struct{ jobs []domain.JobDTO }
+
+func (f *fakeUpdaterEngine) EnqueueBatch(context.Context, domain.EnqueueBatchRequest) ([]string, error) {
+	return nil, nil
+}
+func (f *fakeUpdaterEngine) CancelJob(string) bool                              { return false }
+func (f *fakeUpdaterEngine) CancelAllRequests() int                             { return 0 }
+func (f *fakeUpdaterEngine) Jobs() []domain.JobDTO                              { return f.jobs }
+func (f *fakeUpdaterEngine) Summary() domain.QueueSummaryDTO                    { return domain.QueueSummaryDTO{} }
+func (f *fakeUpdaterEngine) Start(context.Context)                              {}
+func (f *fakeUpdaterEngine) OnTerminated(func(domain.ConversionJobsTerminated)) {}
+
+func TestUpgradeFeedDrivesDTOAndStatus(t *testing.T) {
+	app, _, _ := updaterApp(t, "v2.2.2", updaterZip(t, "2.2.2"), nil)
+	info, err := app.CheckForUpgrade()
+	if err != nil || info == nil {
+		t.Fatalf("CheckForUpgrade must surface the release, got (%v, %v)", info, err)
+	}
+	if info.Latest != "2.2.2" || info.Installed != ipc.FullVersionString() || !info.Available ||
+		!strings.HasPrefix(info.URL, "https://github.com/apkgap/GConverter/releases/tag/") {
+		t.Fatalf("frozen UpgradeInfoDTO mapping wrong: %+v", info)
+	}
+	st := app.GetUpdateStatus()
+	if st.NewVersion != "2.2.2" || st.AssetName != "GConverter-2.2.2-win64.zip" ||
+		st.AssetSize == 0 || !st.HasChecksum || st.State != updater.StateIdle {
+		t.Fatalf("pre-download release fields must reach the UI: %+v", st)
+	}
+}
+
+func TestUpgradeNoReleaseIsCleanCannotCheckState(t *testing.T) {
+	app, _, _ := updaterApp(t, "v2.2.2", nil, nil)
+	info, err := app.CheckForUpgrade()
+	if err != nil || info != nil {
+		t.Fatalf("no release must read as (nil, nil) — no dialog path, got (%v, %v)", info, err)
+	}
+	st := app.GetUpdateStatus()
+	if st.State != updater.StateIdle || !st.NoRelease || st.CheckError == "" {
+		t.Fatalf("cannot-check state must be recorded honestly: %+v", st)
+	}
+}
+
+func TestUpgradeDownloadGateApplyAndRestartGuard(t *testing.T) {
+	engine := &fakeUpdaterEngine{jobs: []domain.JobDTO{{ID: "j1", State: domain.StateInProgress}}}
+	app, staging, exe := updaterApp(t, "v2.2.2", updaterZip(t, "2.2.2"), engine)
+	if _, err := app.CheckForUpgrade(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.DownloadUpdate(false); err == nil ||
+		!strings.Contains(err.Error(), "requires explicit user confirmation") {
+		t.Fatalf("confirm=false must reject at the bound boundary, got %v", err)
+	}
+	if err := app.DownloadUpdate(true); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for app.GetUpdateStatus().State != updater.StateStaged && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if st := app.GetUpdateStatus(); st.State != updater.StateStaged || st.StagedPath == "" {
+		t.Fatalf("download must reach staged: %+v", st)
+	}
+	// queue guard: never swap binaries out from under live conversions
+	if err := app.ApplyUpdate(); err == nil || !strings.Contains(err.Error(), "running conversions") {
+		t.Fatalf("ApplyUpdate must refuse while jobs run, got %v", err)
+	}
+	engine.jobs = []domain.JobDTO{{ID: "j1", State: domain.StateDone}}
+	if err := app.ApplyUpdate(); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	got, err := os.ReadFile(exe)
+	if err != nil || string(got) != "NEW-EXE-2.2.2" {
+		t.Fatalf("swap did not land the new exe: %q %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(staging, "pending-swap.json")); !os.IsNotExist(err) {
+		t.Fatal("successful swap must clear the staging marker")
+	}
+	if app.CancelUpdate() {
+		t.Fatal("nothing to cancel after staging")
+	}
+	if removed := app.CleanupAfterUpdate(); removed < 1 {
+		t.Fatalf("renamed old exe must be swept at cleanup, removed=%d", removed)
 	}
 }

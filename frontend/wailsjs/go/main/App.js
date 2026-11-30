@@ -128,3 +128,24 @@ export function InstallMiddleware(name, confirm) {
 export function CancelMiddlewareInstall(name) {
   return window.go.main.App.CancelMiddlewareInstall(name);
 }
+
+// Self-update additions (docs/UPDATE_FLOW.md; App.d.ts declares UpdaterStatus).
+export function DownloadUpdate(confirm) {
+  return window.go.main.App.DownloadUpdate(confirm);
+}
+
+export function GetUpdateStatus() {
+  return window.go.main.App.GetUpdateStatus();
+}
+
+export function ApplyUpdate() {
+  return window.go.main.App.ApplyUpdate();
+}
+
+export function CancelUpdate() {
+  return window.go.main.App.CancelUpdate();
+}
+
+export function CleanupAfterUpdate() {
+  return window.go.main.App.CleanupAfterUpdate();
+}

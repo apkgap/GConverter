@@ -60,6 +60,22 @@ export const UI_STRINGS = {
   ContextMenuUnregistered: { en: "Unregistered", th: "นำเมนูออกแล้ว" },
   ContextMenuUnknown: { en: "Status unknown", th: "ยังไม่ทราบสถานะ" },
   DisplayPresetIcons: { en: "Show preset icons", th: "แสดงไอคอนพรีเซ็ต" },
+  UpdateDownloadButton: { en: "Download update ({0} MB)", th: "ดาวน์โหลดอัปเดต ({0} MB)" },
+  UpdateChecksumOk: { en: "The archive is verified against the release checksums ({0}).", th: "ไฟล์อัปเดตจะถูกตรวจสอบกับไฟล์ checksums ของรีลีส ({0})" },
+  UpdateNoChecksum: { en: "This release ships no checksums.txt — the archive cannot be verified before install. It is downloaded only after you confirm, over HTTPS from GitHub.", th: "รีลีสนี้ไม่มีไฟล์ checksums.txt — ไม่สามารถตรวจสอบความถูกต้องของไฟล์ก่อนติดตั้งได้ จะดาวน์โหลดหลังคุณกดยืนยันเท่านั้น และผ่าน HTTPS จาก GitHub เท่านั้น" },
+  UpdateConfirmAck: { en: "I understand: download now, then GConverter closes and restarts to finish the update.", th: "เข้าใจแล้ว: ดาวน์โหลดตอนนี้ จากนั้น GConverter จะปิดและเริ่มใหม่เพื่อให้อัปเดตเสร็จสมบูรณ์" },
+  UpdateButton: { en: "Restart and update to {0}", th: "รีสตาร์ทและอัปเดตเป็นเวอร์ชัน {0}" },
+  UpdateRestartWarning: { en: "GConverter will close and restart with version {0}. Unsaved edits in open windows are lost.", th: "GConverter จะปิดและเริ่มใหม่ด้วยเวอร์ชัน {0} การแก้ไขที่ยังไม่ได้บันทึกในหน้าต่างที่เปิดอยู่จะหายไป" },
+  UpdateDownloading: { en: "Downloading the update…", th: "กำลังดาวน์โหลดไฟล์อัปเดต…" },
+  UpdateVerifying: { en: "Verifying and unpacking the archive…", th: "กำลังตรวจสอบและแตกไฟล์อัปเดต…" },
+  UpdateStaged: { en: "The update is downloaded and ready.", th: "ดาวน์โหลดอัปเดตเสร็จเรียบร้อย พร้อมติดตั้ง" },
+  UpdateSwapping: { en: "Applying the update — GConverter will restart now.", th: "กำลังติดตั้งอัปเดต — GConverter จะเริ่มใหม่ทันที" },
+  UpdateCancel: { en: "Cancel download", th: "ยกเลิกการดาวน์โหลด" },
+  UpdateDeferred: { en: "GConverter is currently in use — the update is staged and will finish automatically the next time GConverter starts.", th: "GConverter กำลังถูกใช้งานอยู่ — อัปเดตถูกเตรียมไว้แล้ว จะติดตั้งเองโดยอัตโนมัติเมื่อเปิด GConverter ในครั้งถัดไป" },
+  UpdateCannotCheck: { en: "Cannot check for updates right now ({0}).", th: "ไม่สามารถตรวจสอบอัปเดตได้ขณะนี้ ({0})" },
+  UpdateNoRelease: { en: "No GitHub release has been published for GConverter yet — there is nothing to download.", th: "ยังไม่มีรีลีส GitHub ของ GConverter — ยังไม่มีอัปเดตให้ดาวน์โหลด" },
+  UpdateOpenReleasePage: { en: "Open release page", th: "เปิดหน้ารีลีส" },
+  UpdateBytes: { en: "{0} of {1} MB", th: "{0} จาก {1} MB" },
 } as const;
 
 export type UiStringKey = keyof typeof UI_STRINGS;

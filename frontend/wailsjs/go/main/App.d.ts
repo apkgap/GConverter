@@ -65,3 +65,32 @@ export function GetMiddlewareStatus(): Promise<MiddlewareStatus[]>;
 export function InstallMiddleware(name: string, confirm: boolean): Promise<void>;
 export function CancelMiddlewareInstall(name: string): Promise<boolean>;
 
+// --- SELF-UPDATE ADDITIONS (docs/UPDATE_FLOW.md, app_upgrade.go) ----------------------------
+// NOT part of the frozen 27 of § 5.2. `wails build` regeneration must emit these alongside the
+// lists above; argument names match the Go parameters in app_upgrade.go. The Status shape is
+// declared here (not in src/types/domain.ts, which stays frozen); internal/updater owns the
+// Go struct and its JSON tags — keep the two in lockstep (docs/UPDATE_FLOW.md § Contract).
+export interface UpdaterStatus {
+  state: string; // 'idle' | 'downloading' | 'verifying' | 'staged' | 'swapping' | 'error'
+  percent?: number;
+  bytesDone: number;
+  bytesTotal: number;
+  stagedPath?: string;
+  newVersion?: string;
+  assetName?: string;
+  assetSize?: number;
+  hasChecksum: boolean;
+  checksumSource?: string;
+  deferred?: boolean;
+  checkError?: string;
+  noRelease?: boolean;
+  lastCheck?: string;
+  error?: string;
+}
+
+export function DownloadUpdate(confirm: boolean): Promise<void>;
+export function GetUpdateStatus(): Promise<UpdaterStatus>;
+export function ApplyUpdate(): Promise<void>;
+export function CancelUpdate(): Promise<boolean>;
+export function CleanupAfterUpdate(): Promise<number>;
+

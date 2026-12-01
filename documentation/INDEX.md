@@ -55,3 +55,8 @@
 - [GPL_CLEANROOM_ROADMAP](licensing/GPL_CLEANROOM_ROADMAP.md)
 - [LICENSE](licensing/LICENSE.md)
 - [THIRD_PARTY](licensing/THIRD_PARTY.md)
+
+
+## Start here
+
+- [PROJECT_SUMMARY.md](reports/PROJECT_SUMMARY.md) — one-page whole-project summary (Thai)

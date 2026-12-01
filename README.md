@@ -15,6 +15,11 @@ Free to use and redistribute under **GPL-3.0-or-later**. See the [license](docum
 Why switch from the original? The one-page answer: [`documentation/reports/COMPARISON_1PAGE.md`](documentation/reports/COMPARISON_1PAGE.md)
 (full evidence: `documentation/reports/COMPARISON_VS_LEGACY.md` + `documentation/reports/QA_RELEASE_REPORT.md`).
 
+## Download GConverter Portable for Windows
+
+[Download GConverter 2.2.2 Portable x64](https://raw.githubusercontent.com/apkgap/GConverter/portable/GConverter-2.2.2-win64.zip).
+Extract all files into one folder and open **gconverter.exe**. Keep the launcher and FFmpeg beside it.
+
 ## Documentation
 
 [Browse documentation by category](documentation/INDEX.md).

@@ -1,1 +1,1 @@
-b2837d2fcc9b7e0cb191841a306e4a76baa9e2bfe7236a0ca9bb0f3a8c57f8ab  GConverter-2.2.2-win64.zip
+afa2caca85a8407e10e1a19d5fded8c53b67c79614e1ff3bc130a6f1678abe9f  GConverter-2.2.2-win64.zip

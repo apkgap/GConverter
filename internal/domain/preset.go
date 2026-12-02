@@ -16,6 +16,7 @@ type PresetSettings map[string]string
 // There is NO IsExternalPreset attribute in v2.2.0 (zero occurrences in the legacy source) — the
 // only flag is IsDefaultSettings (ConversionPreset.cs:137-142).
 type Preset struct {
+	compressPDF               bool
 	FullName                  string                    `xml:"Name,attr"                   json:"fullName"`
 	OutputType                OutputType                `xml:"OutputType,attr"             json:"outputType"`
 	IsDefaultSettings         bool                      `xml:"IsDefaultSettings,attr"      json:"isDefaultSettings"`
@@ -29,6 +30,8 @@ type Preset struct {
 	ParentFoldersNames []string `xml:"-" json:"parentFoldersNames"`
 	ShortName          string   `xml:"-" json:"shortName"`
 }
+
+func (p *Preset) CompressesPDF() bool { return p.compressPDF }
 
 // NewPreset builds a code-side preset the way the chained jobs do: ShortName + OutputType +
 // input types, template "(p)(f)", and the per-type defaults seeded (ConversionPreset.cs:31-40).

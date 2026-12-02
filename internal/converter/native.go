@@ -75,6 +75,9 @@ func (c *imageConverter) Prepare(ctx context.Context, job *domain.Job) (int, err
 		if _, err := c.reg.ensureGhostscript(); err != nil {
 			return 0, err
 		}
+		if job.Preset.CompressesPDF() {
+			return 1, nil
+		}
 		count, err := countPDFPages(ctx, c.reg, job.InputPath)
 		if err != nil {
 			return 0, err
@@ -125,6 +128,9 @@ func (c *imageConverter) checkFormatSupport(inputPath string) error {
 func (c *imageConverter) Convert(ctx context.Context, job *domain.Job) error {
 	c.reg.setUserState(job.ID, UserStateReadInputImage)
 
+	if job.Preset.CompressesPDF() {
+		return c.compressPDF(ctx, job)
+	}
 	if isPDFInput(job.InputPath) {
 		return c.convertPDF(ctx, job)
 	}

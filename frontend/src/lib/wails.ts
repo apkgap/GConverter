@@ -113,9 +113,9 @@ export async function getActivePage(): Promise<WindowName | null> {
   return appBindings.GetActivePage();
 }
 
-export async function pickConversionFiles(title: string): Promise<string[]> {
+export async function pickConversionFiles(title: string, pdfOnly = false): Promise<string[]> {
   requireBridge();
-  return appBindings.PickConversionFiles(title);
+  return appBindings.PickConversionFiles(title, pdfOnly);
 }
 
 export const api: ApiSurface = mockMode

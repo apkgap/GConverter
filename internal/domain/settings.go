@@ -81,6 +81,20 @@ func (s *Settings) Clean() {
 	}
 }
 
+// PDFCompressionPresetID identifies the built-in queue action independently of saved presets.
+const PDFCompressionPresetID = "@gconverter/compress-pdf"
+
+// ConversionPresetByName resolves queue actions and user-configured presets.
+func (s *Settings) ConversionPresetByName(name string) *Preset {
+	if name != PDFCompressionPresetID {
+		return s.PresetByName(name)
+	}
+	preset := NewPreset("Compress PDF", OutputPdf, "pdf")
+	preset.compressPDF = true
+	preset.OutputFileNameTemplate = "(p)(f) - compressed"
+	return preset
+}
+
 // PresetByName is Settings.GetPresetFromName (Settings.cs:27-30): ordinal, case-SENSITIVE,
 // whole-FullName comparison, first match in file order wins. The CLI resolves
 // --conversion-preset through it and emits 0x02 on a miss (Application.xaml.cs:409-415).

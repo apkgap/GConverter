@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 )
 
 // MiddlewareEnvVar is the explicit override for CI / unusual installs (docs/00 §7.6 step 3).
@@ -34,6 +35,7 @@ const (
 	SourceEnv              = "env"
 	SourceManaged          = "managed-dir"
 	SourcePath             = "path"
+	SourceSystem           = "system-install"
 )
 
 // Resolve finds a bundled tool. The order is normative and identical for ffmpeg.exe, gswin64c.exe
@@ -151,9 +153,45 @@ func resolveFromDirs(exeDir, envDir string, userDirs []string, tool string) (pat
 		if p, e := lookPathInSystem(tool); e == nil {
 			return p, SourcePath, nil
 		}
+		if runtime.GOOS == "windows" {
+			for _, name := range []string{"ProgramW6432", "ProgramFiles"} {
+				if root := os.Getenv(name); root != "" {
+					if path := installedGhostscript(root); path != "" {
+						return path, SourceSystem, nil
+					}
+				}
+			}
+		}
 	}
 
 	return "", "", fmt.Errorf("can't find %s", tool)
+}
+
+// installedGhostscript finds the newest Ghostscript in the official installer's default layout.
+func installedGhostscript(programFiles string) string {
+	root := filepath.Join(programFiles, "gs")
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return ""
+	}
+	var bestVersion, bestRelease, bestPatch int
+	var bestPath string
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		var version, release, patch int
+		if n, _ := fmt.Sscanf(entry.Name(), "gs%d.%d.%d", &version, &release, &patch); n < 2 {
+			continue
+		}
+		newer := bestPath == "" || version > bestVersion ||
+			(version == bestVersion && (release > bestRelease || (release == bestRelease && patch > bestPatch)))
+		path := filepath.Join(root, entry.Name(), "bin", GhostscriptExe)
+		if newer && fileExists(path) {
+			bestVersion, bestRelease, bestPatch, bestPath = version, release, patch, path
+		}
+	}
+	return bestPath
 }
 
 // relativeLayouts returns the accepted locations of a tool inside one middleware root: the bare

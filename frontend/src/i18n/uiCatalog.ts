@@ -15,6 +15,11 @@ export const UI_STRINGS = {
   QueueFailedCount: { en: "{0} failed", th: "ล้มเหลว {0}" },
   CancelAllJobs: { en: "Cancel all", th: "ยกเลิกทั้งหมด" },
   AddFiles: { en: "Add files", th: "เพิ่มไฟล์" },
+  CompressPDF: { en: "Compress PDF", th: "บีบอัด PDF" },
+  PDFNeedsGhostscript: {
+    en: "Install Ghostscript for Windows (64-bit), then click Compress PDF again.",
+    th: "ติดตั้ง Ghostscript สำหรับ Windows (64 บิต) แล้วกดบีบอัด PDF อีกครั้ง",
+  },
   FilePickerTitle: { en: "Add files to the conversion queue", th: "เพิ่มไฟล์เข้าคิวแปลง" },
   QueueFile: { en: "File", th: "ไฟล์" },
   QueueStatus: { en: "Status", th: "สถานะ" },

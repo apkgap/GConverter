@@ -172,7 +172,7 @@ func (e *Engine) EnqueueBatch(ctx context.Context, req domain.EnqueueBatchReques
 	settings := e.opts.Settings()
 	var preset *domain.Preset
 	if settings != nil {
-		preset = settings.PresetByName(req.PresetName)
+		preset = settings.ConversionPresetByName(req.PresetName)
 	}
 	if preset == nil {
 		return nil, fmt.Errorf("%s", InvalidConversionPresetMessage(req.PresetName))

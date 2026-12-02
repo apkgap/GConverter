@@ -3,6 +3,7 @@
 package converter
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"image"
@@ -239,6 +240,68 @@ func TestSmokeGhostscriptPDF(t *testing.T) {
 	w, h := decoded.Bounds().Dx(), decoded.Bounds().Dy()
 	if math.Abs(float64(w)-29) > 2 || math.Abs(float64(h)-22) > 2 {
 		t.Errorf("rasterize dims = %dx%d, want ≈29x22 at 72dpi", w, h)
+	}
+}
+
+func TestSmokeCompressMultipagePDF(t *testing.T) {
+	gs, _, err := Resolve(GhostscriptExe)
+	if err != nil {
+		_, gs = resolveMiddleware(t)
+	}
+	if !fileExists(gs) {
+		t.Skip("Ghostscript not found")
+	}
+	ctx := context.Background()
+	reg := NewRegistry(RegistryOptions{GhostscriptPath: gs})
+	dir := t.TempDir()
+	page := filepath.Join(dir, "page.pdf")
+	if err := writePDFImagePage(gradientFrame(1200, 900), page, 450); err != nil {
+		t.Fatal(err)
+	}
+
+	input := filepath.Join(dir, "เอกสาร สองหน้า.pdf")
+	args := []string{"-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", "-sOutputFile=" + input, page, page}
+	if err := RunHidden(ctx, gs, args, func(_ string, line string) { t.Log(line) }); err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	preset := (&domain.Settings{}).ConversionPresetByName(domain.PDFCompressionPresetID)
+	if _, err := reg.ConverterFor(preset, "unsupported.docx"); err == nil {
+		t.Fatal("accepted a non-PDF input")
+	}
+	conv, err := reg.ConverterFor(preset, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(dir, "ผลลัพธ์ %d - compressed.pdf")
+	job := &domain.Job{ID: "compress-pdf", Preset: preset, InitialInputPath: input, InputPath: input, OutputPaths: []string{output}}
+	if count, err := conv.Prepare(ctx, job); err != nil || count != 1 {
+		t.Fatalf("Prepare returned %d, %v; want one output", count, err)
+	}
+	if err := conv.(*imageConverter).OnOutputPathsAssigned(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if err := conv.Convert(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if pages, err := countPDFPages(ctx, reg, output); err != nil || pages != 2 {
+		t.Fatalf("compressed page count = %d, %v; want two pages", pages, err)
+	}
+	compressed, err := os.Stat(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("compressed %d bytes to %d bytes", len(original), compressed.Size())
+	if compressed.Size() <= 0 || compressed.Size() >= int64(len(original)) {
+		t.Fatal("fixture was not reduced")
+	}
+	unchanged, err := os.ReadFile(input)
+	if err != nil || !bytes.Equal(original, unchanged) {
+		t.Fatalf("input changed: %v", err)
 	}
 }
 

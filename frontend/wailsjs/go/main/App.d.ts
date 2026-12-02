@@ -29,7 +29,7 @@ export function ExportPresets(path: string, fullNames: string[]): Promise<number
 export function PreviewOutputPath(inputPath: string, template: string, outputType: OutputType): Promise<string>;
 export function ValidateTemplate(template: string, outputType: OutputType): Promise<string>;
 export function GetJobs(): Promise<JobDTO[]>;
-export function PickConversionFiles(title: string): Promise<string[]>;
+export function PickConversionFiles(title: string, pdfOnly: boolean): Promise<string[]>;
 
 export function EnqueueFiles(presetName: string, paths: string[]): Promise<string[]>;
 export function CancelJob(id: string): Promise<boolean>;

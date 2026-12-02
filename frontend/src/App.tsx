@@ -11,6 +11,7 @@ import {
   XOctagon,
 } from 'lucide-react';
 import logoUrl from './assets/logo.png';
+import { getMiddlewareStatus } from './lib/middleware';
 import { api, errorMessage, events, getActivePage, mockMode, NO_BRIDGE_MESSAGE, pickConversionFiles, runtimeSurface } from './lib/wails';
 import { useQueueStore } from './stores/queueStore';
 import { useDiagnosticsStore } from './stores/diagnosticsStore';
@@ -189,10 +190,10 @@ export default function App(): JSX.Element {
 
   const [pickingFiles, setPickingFiles] = useState(false);
 
-  const enqueuePaths = (paths: string[]): void => {
+  const enqueuePaths = (paths: string[], overridePreset?: string): void => {
     const presets = useSettingsStore.getState().baseline?.presets ?? [];
     const preferred = useUiStore.getState().dropPresetFullName;
-    const preset = presets.find((item) => item.fullName === preferred)?.fullName ?? presets[0]?.fullName;
+    const preset = overridePreset ?? presets.find((item) => item.fullName === preferred)?.fullName ?? presets[0]?.fullName;
     if (!preset) {
       setDropStatus({ key: 'NoPresetSelected', detail: '' });
       return;
@@ -255,12 +256,20 @@ export default function App(): JSX.Element {
     api.showWindow(target).catch((e: unknown) => setBootError(errorMessage(e)));
   };
 
-  const addFiles = async (): Promise<void> => {
+  const addFiles = async (compressPDF = false): Promise<void> => {
     if (pickingFiles) return;
     setPickingFiles(true);
     try {
-      const paths = await pickConversionFiles(t('FilePickerTitle'));
-      if (paths.length > 0) enqueuePaths(paths);
+      if (compressPDF) {
+        const status = (await getMiddlewareStatus()).find((item) => item.name === 'ghostscript');
+        if (status?.state !== 'found') {
+          setDropStatus({ key: 'PDFNeedsGhostscript', detail: '' });
+          runtimeSurface.browserOpenURL('https://www.ghostscript.com/releases/gsdnld.html');
+          return;
+        }
+      }
+      const paths = await pickConversionFiles(t(compressPDF ? 'CompressPDF' : 'FilePickerTitle'), compressPDF);
+      if (paths.length > 0) enqueuePaths(paths, compressPDF ? '@gconverter/compress-pdf' : undefined);
     } catch (e: unknown) {
       setBootError(errorMessage(e));
     } finally {

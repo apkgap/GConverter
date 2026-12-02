@@ -4,9 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/apkgap/gconverter/internal/domain"
 )
 
 // gswin.go — the Ghostscript adapter (docs/00 §7.2: "PDF rasterize via gswin64c.exe").
@@ -14,6 +19,64 @@ import (
 // (MagickNET.SetGhostscriptDirectory, docs/01 §0.3); with no ImageMagick in the Go port the
 // CLI front-end is driven directly. All launches go through RunHidden (CREATE_NO_WINDOW +
 // Job Object), so cancellation kills gs immediately.
+
+// compressPDF rewrites a document with Ghostscript's balanced image downsampling preset.
+func (c *imageConverter) compressPDF(ctx context.Context, job *domain.Job) error {
+	gs, err := c.reg.ensureGhostscript()
+	if err != nil {
+		return err
+	}
+	runCtx, done := c.childContext(ctx)
+	defer done()
+	if c.isAborted(runCtx) {
+		return context.Canceled
+	}
+
+	tempDir, err := os.MkdirTemp("", "gconverter-compress-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tempDir)
+	result := filepath.Join(tempDir, "compressed.pdf")
+	args := []string{"-dSAFER", "-dBATCH", "-dNOPAUSE", "-dPDFSTOPONERROR", "-sDEVICE=pdfwrite",
+		"-dPDFSETTINGS=/ebook", "-sOutputFile=" + strings.ReplaceAll(result, "%", "%%"), "-f", job.InputPath}
+	c.reg.setSlot(job.ID, 0)
+	c.reg.setUserState(job.ID, UserStateConversion)
+	err = RunHidden(runCtx, gs, args, func(_ string, line string) {
+		logf(c.reg.Logger(), "gs output: %s", line)
+	})
+	if c.isAborted(runCtx) {
+		return context.Canceled
+	}
+	if err != nil {
+		return fmt.Errorf("PDF compression failed: %w", err)
+	}
+	src, err := os.Open(result)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	info, err := src.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() == 0 {
+		return errors.New(ErrorCantFindOutputFiles)
+	}
+	original, err := os.Stat(job.InputPath)
+	if err != nil {
+		return err
+	}
+	if info.Size() >= original.Size() {
+		return &JobFailedError{Message: "The PDF is already compact at this quality. No smaller file was produced."}
+	}
+	dst, err := os.Create(job.OutputPaths[0])
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(dst, src)
+	return errors.Join(copyErr, dst.Close(), runCtx.Err())
+}
 
 // countPDFPages asks gs for pdfpagecount. Command shape (classic Ghostscript idiom, verified
 // against GPL Ghostscript 10.x; -dNOSAFER is required because the file operand comes from a -c

@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ListX, Plus } from 'lucide-react';
+import { FileDown, ListX, Plus } from 'lucide-react';
 import { useQueueStore } from '../stores/queueStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useUiStore } from '../stores/uiStore';
@@ -12,7 +12,7 @@ import { t, useI18nStore } from '../i18n/translate';
 const HEADER_HEIGHT = 36;
 
 interface QueueViewProps {
-  onAddFiles: () => void;
+  onAddFiles: (compressPDF?: boolean) => void;
   pickingFiles: boolean;
 }
 
@@ -86,7 +86,16 @@ export function QueueView({ onAddFiles, pickingFiles }: QueueViewProps): JSX.Ele
             <ListX size={14} aria-hidden="true" />
             {t('CancelAllJobs')}
           </button>
-          <button type="button" onClick={onAddFiles} disabled={pickingFiles || activePreset === ''} className={addButtonClass}>
+          <button
+            type="button"
+            onClick={() => onAddFiles(true)}
+            disabled={pickingFiles}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-fc-controlBorder px-3 font-medium text-fc-text hover:border-fc-mainDark disabled:opacity-50"
+          >
+            <FileDown size={14} aria-hidden="true" />
+            {t('CompressPDF')}
+          </button>
+          <button type="button" onClick={() => onAddFiles()} disabled={pickingFiles || activePreset === ''} className={addButtonClass}>
             <Plus size={15} aria-hidden="true" />
             {t('AddFiles')}
           </button>
@@ -149,7 +158,7 @@ export function QueueView({ onAddFiles, pickingFiles }: QueueViewProps): JSX.Ele
             <div className="grid min-h-40 place-content-center px-4 py-8 text-center">
               <p className="text-sm font-semibold text-fc-text">{t('DropFilesHere')}</p>
               <p className="mt-1 text-xs text-fc-secondary">{t('ExplorerHint')}</p>
-              <button type="button" onClick={onAddFiles} disabled={pickingFiles || activePreset === ''} className={addButtonClass + ' mx-auto mt-4'}>
+              <button type="button" onClick={() => onAddFiles()} disabled={pickingFiles || activePreset === ''} className={addButtonClass + ' mx-auto mt-4'}>
                 <Plus size={15} aria-hidden="true" />
                 {t('AddFiles')}
               </button>

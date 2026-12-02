@@ -503,7 +503,7 @@ func (a *App) applyStartupMatrix() {
 			a.requestQuit()
 			return
 		}
-		if settings.PresetByName(r.Options.ConversionPresetName) == nil {
+		if settings.ConversionPresetByName(r.Options.ConversionPresetName) == nil {
 			if e := ipc.UnknownPresetError(r.Options.ConversionPresetName); a.log != nil {
 				a.log.ErrorCode(e.Code, e.Message)
 			}
@@ -600,7 +600,7 @@ func (a *App) enqueueCoalesced(req domain.EnqueueBatchRequest) {
 		}
 		return
 	}
-	if settings.PresetByName(req.PresetName) == nil {
+	if settings.ConversionPresetByName(req.PresetName) == nil {
 		if e := ipc.UnknownPresetError(req.PresetName); a.log != nil {
 			a.log.ErrorCode(e.Code, e.Message)
 		}

@@ -496,14 +496,16 @@ func (a *App) GetJobs() []domain.JobDTO {
 }
 
 // PickConversionFiles opens the desktop multi-file picker for the conversion queue.
-func (a *App) PickConversionFiles(title string) ([]string, error) {
+func (a *App) PickConversionFiles(title string, pdfOnly bool) ([]string, error) {
 	ctx := a.context()
 	if ctx == nil {
 		return nil, fmt.Errorf("file picker is unavailable before desktop startup")
 	}
-	paths, err := wailsruntime.OpenMultipleFilesDialog(ctx, wailsruntime.OpenDialogOptions{
-		Title: title,
-	})
+	options := wailsruntime.OpenDialogOptions{Title: title}
+	if pdfOnly {
+		options.Filters = []wailsruntime.FileFilter{{DisplayName: "PDF (*.pdf)", Pattern: "*.pdf"}}
+	}
+	paths, err := wailsruntime.OpenMultipleFilesDialog(ctx, options)
 	if err != nil {
 		return nil, err
 	}
@@ -522,7 +524,7 @@ func (a *App) EnqueueFiles(presetName string, paths []string) ([]string, error) 
 	if s == nil {
 		return nil, fmt.Errorf("%s", ipc.SettingsUnloadableError(a.userSettingsPath()).Message)
 	}
-	if s.PresetByName(presetName) == nil {
+	if s.ConversionPresetByName(presetName) == nil {
 		return nil, ipc.UnknownPresetError(presetName)
 	}
 	ids, err := a.deps.Engine.EnqueueBatch(a.contextOrBackground(), domain.EnqueueBatchRequest{

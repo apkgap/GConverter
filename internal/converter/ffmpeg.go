@@ -222,8 +222,7 @@ func (r *Registry) ensureGhostscript() (string, error) {
 	if r.gsPath != "" && fileExists(r.gsPath) {
 		return r.gsPath, nil
 	}
-	if p, src, err := Resolve(GhostscriptExe); err == nil {
-		r.gsPath, r.gsSource = p, src
+	if p, _, err := Resolve(GhostscriptExe); err == nil {
 		return p, nil
 	}
 	reported := r.gsPath

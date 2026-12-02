@@ -62,6 +62,7 @@ export const JobRow = memo(function JobRow({ job, rowIndex, nowMs, language, onC
   const eta = job.etaText || estimatedRemaining(job.state, job.startTime, nowMs, job.progress).text;
   const progressPct = Math.round(Math.min(100, Math.max(0, job.progress * 100)));
   const stateLabel = stateBadgeLabel(job);
+  const presetLabel = job.presetFullName === 'Compress PDF' ? t('CompressPDF') : job.presetFullName;
 
   return (
     <div role="row" aria-rowindex={rowIndex} className={QUEUE_COLUMNS + ' gap-y-0 border-b border-fc-tileBorder hover:bg-fc-window'}>
@@ -78,7 +79,7 @@ export const JobRow = memo(function JobRow({ job, rowIndex, nowMs, language, onC
         </button>
         <span className="truncate text-[13px] font-medium text-fc-text" title={path} dir="ltr">{filename}</span>
       </div>
-      <div role="cell" className="truncate text-xs text-fc-secondary" title={job.presetFullName}>{job.presetFullName}</div>
+      <div role="cell" className="truncate text-xs text-fc-secondary" title={presetLabel}>{presetLabel}</div>
       <div role="cell" className="min-w-0">
         <span title={stateLabel} className={`inline-block max-w-full truncate rounded px-1.5 py-0.5 align-middle text-[11px] font-medium ${STATUS_STYLE[job.state]}`}>
           {stateLabel}
@@ -114,7 +115,7 @@ export const JobRow = memo(function JobRow({ job, rowIndex, nowMs, language, onC
       </div>
       <div id={detailsId} role="cell" aria-colspan={5} hidden={!expanded} className="col-span-full mx-7 mb-3 min-w-0 space-y-2 border-t border-fc-tileBorder pt-2 text-xs text-fc-secondary">
         <div className="flex flex-wrap gap-x-3 gap-y-1">
-          <span>{job.presetFullName}</span>
+          <span>{presetLabel}</span>
           <span>{job.inputCategory}</span>
           <span>{job.backend}</span>
           <span>{job.batchId}</span>

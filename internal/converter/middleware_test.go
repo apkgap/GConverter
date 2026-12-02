@@ -162,3 +162,15 @@ func TestManagedUserDirHonorsLocalAppData(t *testing.T) {
 		t.Fatalf("empty LOCALAPPDATA must yield empty managed dir, got %q", got)
 	}
 }
+
+func TestInstalledGhostscriptUsesNewestCompleteVersion(t *testing.T) {
+	root := t.TempDir()
+	for _, version := range []string{"gs9.56.1", "gs10.02.1", "gs10.08.0"} {
+		writeFile(t, filepath.Join(root, "gs", version, "bin", GhostscriptExe))
+	}
+	writeFile(t, filepath.Join(root, "gs", "gs10.09.0", "bin", "gswin32c.exe"))
+	want := filepath.Join(root, "gs", "gs10.08.0", "bin", GhostscriptExe)
+	if got := installedGhostscript(root); got != want {
+		t.Fatalf("installedGhostscript = %q, want %q", got, want)
+	}
+}

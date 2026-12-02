@@ -56,8 +56,8 @@ export function GetJobs() {
   return window.go.main.App.GetJobs();
 }
 
-export function PickConversionFiles(title) {
-  return window.go.main.App.PickConversionFiles(title);
+export function PickConversionFiles(title, pdfOnly) {
+  return window.go.main.App.PickConversionFiles(title, pdfOnly);
 }
 
 export function EnqueueFiles(presetName, paths) {

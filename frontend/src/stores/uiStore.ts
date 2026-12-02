@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import type { CountdownEvent, WindowName } from '../types/domain';
 import { WindowMain } from '../types/domain';
 import type { I18nKey } from '../i18n/catalog';
+import type { UiStringKey } from '../i18n/uiCatalog';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -29,8 +30,8 @@ interface UiState {
   dragHover: boolean;
   setDragHover: (hover: boolean) => void;
   /** Last drop/enqueue status line (i18n key + optional raw detail). */
-  dropStatus: { key: I18nKey; detail: string } | null;
-  setDropStatus: (status: { key: I18nKey; detail: string } | null) => void;
+  dropStatus: { key: I18nKey | UiStringKey; detail: string } | null;
+  setDropStatus: (status: { key: I18nKey | UiStringKey; detail: string } | null) => void;
   dropPresetFullName: string;
   setDropPreset: (fullName: string) => void;
   bootError: string | null;

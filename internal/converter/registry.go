@@ -159,6 +159,12 @@ func (r *Registry) ConverterFor(preset *domain.Preset, inputFilePath string) (do
 	if preset == nil {
 		return nil, domain.ErrNilPreset
 	}
+	if preset.CompressesPDF() {
+		if !isPDFInput(inputFilePath) {
+			return nil, &JobFailedError{Message: "PDF compression requires a PDF input file."}
+		}
+		return newImageConverter(r, domain.OutputPdf), nil
+	}
 	ext := strings.ToLower(filepath.Ext(inputFilePath))
 	ext = strings.TrimPrefix(ext, ".")
 

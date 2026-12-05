@@ -28,6 +28,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/apkgap/gconverter/internal/domain"
 )
 
 const MenuKeyName = "GConverter"
@@ -35,6 +37,7 @@ const LegacyMenuKeyName = "FileConverter"
 const MenuTitle = "GConverter"
 const ConfigureItemLabel = "Configure presets..."
 const ConfigureItemKey = "00_ConfigurePresets"
+const compressPDFItemKey = "00a_CompressPdf"
 
 var RootClasses = []string{"*", "Directory", "Drive"}
 
@@ -433,6 +436,18 @@ func BuildVerbTree(class, launcherPath, exePath string, presetFullNames []string
 		}
 	}
 
+	if class == "*" && verbTarget != "" {
+		itemKey := relKey(rootKey, "shell", compressPDFItemKey)
+		out = append(out,
+			VerbEntry{Key: itemKey, Name: MUIVerbValueName, Value: "Compress PDF"},
+			VerbEntry{Key: itemKey, Name: "AppliesTo", Value: `System.FileExtension:=".pdf"`},
+			VerbEntry{Key: itemKey, Name: MultiSelectModelValueName, Value: MultiSelectModelPlayer},
+			VerbEntry{Key: commandRel(itemKey), Name: DefaultRegValue, Value: VerbCommandLine(verbTarget, domain.PDFCompressionPresetID)},
+		)
+		if displayIcons && exePath != "" {
+			out = append(out, VerbEntry{Key: itemKey, Name: IconValueName, Value: exePath + ",0"})
+		}
+	}
 	emitChildren(rootKey, rootNode.children)
 	return out
 }

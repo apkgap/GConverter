@@ -8,9 +8,8 @@
 //	  ├─ collect argv (literal unexpanded "%N" placeholders are dropped defensively)
 //	  ├─ TRY named-pipe forward to the live primary (\\.\pipe\GConverterIPC, ERROR_PIPE_BUSY
 //	  │   handled by WaitNamedPipe retry inside ipc) → exit immediately on success
-//	  ├─ otherwise resolve the main executable (HKCU\Software\GConverter "Path", the value
-//	  │   internal/shell writes; fallbacks: FC_MAIN_EXE, sibling gconverter.exe next to the
-//	  │   launcher, then READ-ONLY the legacy HKCU\Software\FileConverter "Path"; values that
+//	  ├─ otherwise resolve the main executable (sibling gconverter.exe, then the registered
+//	  │   HKCU\Software\GConverter "Path", FC_MAIN_EXE, and the legacy read-only Path; values that
 //	  │   point back at a launcher binary are skipped so a verb can never self-spawn forever)
 //	  ├─ short command line (≤ 7500 chars): spawn main exe with --conversion-preset + file args
 //	  └─ long selection: write %TEMP%\gconverter-input-list[-N].txt (UTF-8, CRLF, legacy
@@ -172,26 +171,22 @@ func isShellPlaceholder(a string) bool {
 // pickMainExe selects the GUI executable a verb spawns, pure so the ordering and the self-spawn
 // guards are unit-testable on every platform. Candidate priority:
 //
-//  1. newPathVal  — HKCU\Software\GConverter "Path" (written by internal/shell Register)
-//  2. envExe      — FC_MAIN_EXE override (explicit developer intent; existence only)
-//  3. sibling     — gconverter.exe next to the launcher
+//  1. sibling — gconverter.exe from the same install as this launcher
+//  2. newPathVal — HKCU\Software\GConverter "Path" (written by internal/shell Register)
+//  3. envExe — FC_MAIN_EXE fallback for standalone development launchers
 //  4. legacyPathVal — legacy HKCU\Software\FileConverter "Path", READ-ONLY fallback for machines
 //     migrated from the pre-rebrand build or the legacy MSI (settings/paths reuse)
 //
-// Registry candidates (1 and 4) are skipped when the file does not exist, when they resolve to
+// Candidates are skipped when the file does not exist, when they resolve to
 // the launcher itself, or when their base name is a "-launcher.exe" — a Path pointing at a
 // launcher would make right-click spawn launchers forever instead of the GUI.
 func pickMainExe(newPathVal, envExe, sibling, legacyPathVal, self string, exists func(string) bool) string {
-	if v := usableGUIExe(newPathVal, self, exists); v != "" {
-		return v
+	for _, candidate := range []string{sibling, newPathVal, envExe, legacyPathVal} {
+		if v := usableGUIExe(candidate, self, exists); v != "" {
+			return v
+		}
 	}
-	if envExe != "" && exists(envExe) {
-		return envExe
-	}
-	if sibling != "" && exists(sibling) {
-		return sibling
-	}
-	return usableGUIExe(legacyPathVal, self, exists)
+	return ""
 }
 
 func usableGUIExe(v, self string, exists func(string) bool) string {

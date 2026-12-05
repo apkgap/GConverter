@@ -118,17 +118,18 @@ func TestPickMainExeOrder(t *testing.T) {
 	self := `C:\app\gconverter-launcher.exe`
 	sibling := `C:\app\gconverter.exe`
 
-	// 1. New-key Path wins when it points at a real GUI exe.
-	if got := pickMainExe(`C:\app\gconverter.exe`, `X:\env.exe`, sibling, `C:\legacy\FileConverter.exe`, self, stubExists(`C:\app\gconverter.exe`, sibling)); got != `C:\app\gconverter.exe` {
-		t.Fatalf("new key must win: %q", got)
+	// 1. The bundled pair stays together even if a different registered app still exists.
+	registered := `C:\old install\gconverter.exe`
+	if got := pickMainExe(registered, `X:\env.exe`, sibling, `C:\legacy\FileConverter.exe`, self, stubExists(registered, sibling)); got != sibling {
+		t.Fatalf("bundle must take precedence over a stale registry path: %q", got)
 	}
-	// 2. Missing/unreadable new value → env override.
-	if got := pickMainExe(``, `X:\env.exe`, sibling, ``, self, stubExists(`X:\env.exe`, sibling)); got != `X:\env.exe` {
-		t.Fatalf("env must be used: %q", got)
+	// 2. A standalone launcher can still use the registered application.
+	if got := pickMainExe(registered, `X:\env.exe`, sibling, ``, self, stubExists(registered, `X:\env.exe`)); got != registered {
+		t.Fatalf("registered application must be used when the sibling is missing: %q", got)
 	}
-	// 3. No env → sibling gconverter.exe.
-	if got := pickMainExe(``, ``, sibling, ``, self, stubExists(sibling)); got != sibling {
-		t.Fatalf("sibling must be used: %q", got)
+	// 3. No sibling or registered path → development fallback.
+	if got := pickMainExe(``, `X:\env.exe`, sibling, ``, self, stubExists(`X:\env.exe`)); got != `X:\env.exe` {
+		t.Fatalf("env fallback must be used: %q", got)
 	}
 	// 4. Nothing else → legacy Path READ-ONLY fallback (legacy exe passes the guards).
 	if got := pickMainExe(``, ``, ``, `C:\Program Files\File Converter\FileConverter.exe`, self,

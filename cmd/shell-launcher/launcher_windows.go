@@ -26,13 +26,8 @@ const (
 	legacyAppKey = `Software\FileConverter`
 )
 
-// resolveMainExe picks the GUI executable a verb must spawn: the HKCU\Software\GConverter "Path"
-// value (written by internal/shell on Register), then the FC_MAIN_EXE env override, then
-// gconverter.exe next to the launcher (dev layouts), then — READ-ONLY — the legacy
-// HKCU\Software\FileConverter "Path" (a migrated machine's pointer to an existing install, docs/02
-// § 1.2). pickMainExe skips values that do not exist or point back at a launcher (a Path that
-// references a launcher binary must never be spawned here — it would loop verb→launcher→
-// launcher→…).
+// resolveMainExe prefers the application next to the launcher so a stale registry
+// path cannot send a cold start to a different installation.
 func resolveMainExe() (string, error) {
 	self := ""
 	if p, err := os.Executable(); err == nil {

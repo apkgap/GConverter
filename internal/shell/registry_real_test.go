@@ -184,7 +184,7 @@ func TestRegistryStoreRealHKCU(t *testing.T) {
 	// Full-tree ordering in the REAL registry: category groups first (Images 01, single To Pdf
 	// collapsed at 04, single Extract leaf at 05), folder groups alphabetically, with Settings first.
 	wantKids := []string{
-		ConfigureItemKey, "01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
+		ConfigureItemKey, compressPDFItemKey, "01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
 		"06_Rotate left", "07_Scale 50%",
 	}
 	if strings.Join(shellKids, " | ") != strings.Join(wantKids, " | ") {
@@ -336,7 +336,7 @@ func countPresetCommands(t *testing.T, rel string) int {
 	defer k.Close()
 	count := 0
 	if strings.EqualFold(baseName(rel), "command") {
-		if v, _, verr := k.GetStringValue(""); verr == nil && strings.Contains(v, "--conversion-preset") {
+		if v, _, verr := k.GetStringValue(""); verr == nil && strings.Contains(v, "--conversion-preset") && !strings.Contains(v, `"`+domain.PDFCompressionPresetID+`"`) {
 			count++
 		}
 	}

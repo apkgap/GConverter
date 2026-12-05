@@ -175,6 +175,24 @@ Full toolchain/version tables: [`documentation/development/BUILD_PROCESS.md`](do
 | `docs/UPDATE_FLOW.md` | self-update contract: feed, asset naming, swap mechanics, failure modes |
 | `tests/stress/` | 550-file integration suites |
 
+## Windows installer
+
+Open `GConverter-Setup-x64.exe`, choose whether to add the File Explorer context menu,
+and click **Install**. Setup installs GConverter for your Windows user, adds a Start
+menu shortcut, and installs WebView2 if needed. FFmpeg is included. Windows **Installed
+apps** can uninstall GConverter. Updates preserve your presets and preferences.
+
+To build the installer from this repository, install NSIS and run
+`.\scripts\build-installer.ps1 -FFmpegDirectory <folder>` in PowerShell. The FFmpeg
+folder must contain `ffmpeg.exe` and `ffmpeg-LICENSE.txt`. The installer is written to
+`build/bin/GConverter-Setup-x64.exe`.
+
+For a release smoke test, close running GConverter windows and run
+`pwsh -File scripts/test-installed-conversion.ps1`. It copies the installer payload
+to a temporary, write-protected program directory, sends a PNG with a Thai filename
+through the Explorer launcher, and verifies the WebP and FFmpeg process cleanup.
+Use `-ProgramDirectory <folder>` to test a different installed bundle.
+
 ## Quick start (portable)
 
 1. Build or download `gconverter.exe` + `gconverter-launcher.exe` into one folder.

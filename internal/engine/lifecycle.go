@@ -135,6 +135,7 @@ func (e *Engine) prepareStaged(ctx context.Context, job *domain.Job, runTime tim
 			e.logf("Input file renamed to free the output path: '%s' -> '%s'.", job.InitialInputPath, job.InputPath)
 		}
 		if cerr := e.opts.Template.CreateFolders(path); cerr != nil {
+			e.logf("Cannot create the output directory for %q: %v", path, cerr)
 			markFailedStaged(job, converter.ErrorFailToCreateOutputPathFolders)
 			return
 		}

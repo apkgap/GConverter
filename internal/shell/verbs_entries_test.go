@@ -28,6 +28,31 @@ func storeGetString(s Store, root Root, rel, name string) string {
 // verbs.go — pure tree builder
 // ---------------------------------------------------------------------------
 
+func TestPDFCompressionExplorerVerb(t *testing.T) {
+	const launcher = `C:\Program Files\GConverter\gconverter-launcher.exe`
+	for _, class := range RootClasses {
+		root := classRootRel(class) + `\shell\` + compressPDFItemKey
+		values := map[string]string{}
+		for _, entry := range BuildVerbTree(class, launcher, "", nil, false) {
+			if entry.Key == root || entry.Key == commandRel(root) {
+				values[entry.Key+"|"+entry.Name] = entry.Value
+			}
+		}
+		if class != "*" {
+			if len(values) != 0 {
+				t.Fatalf("unexpected PDF verb for %s: %v", class, values)
+			}
+			continue
+		}
+		if got := values[root+"|AppliesTo"]; got != `System.FileExtension:=".pdf"` {
+			t.Fatalf("PDF filter = %q", got)
+		}
+		if got, want := values[commandRel(root)+"|"], VerbCommandLine(launcher, domain.PDFCompressionPresetID); got != want {
+			t.Fatalf("PDF command = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestBuildVerbTreeShape(t *testing.T) {
 	names := []string{"Audio/To Mp3", "Audio/Flac/To Flac", "To Webp", "To Webp"}
 	tree := BuildVerbTree("*", `C:\bin\gconverter-launcher.exe`, `C:\bin\gconverter.exe`, names, false)
@@ -154,7 +179,7 @@ func registeredPresets(tree []VerbEntry) map[string]bool {
 			continue // ConfigurePresets (--settings)
 		}
 		rest := e.Value[i+len(`--conversion-preset "`):]
-		if j := strings.Index(rest, `" `); j >= 0 {
+		if j := strings.Index(rest, `" `); j >= 0 && rest[:j] != domain.PDFCompressionPresetID {
 			out[rest[:j]] = true
 		}
 	}
@@ -191,7 +216,7 @@ func TestBuildVerbTreeRegistersEveryPresetNoDeletion(t *testing.T) {
 	//    single To Pdf 04), then remaining groups alphabetically (Extract leaf 05 < Rotate left
 	//    06 < Scale 50% 07), Settings at 00 ahead of all categories.
 	wantRoot := []string{
-		ConfigureItemKey, "01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
+		ConfigureItemKey, compressPDFItemKey, "01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract DVD to Mp4",
 		"06_Rotate left", "07_Scale 50%",
 	}
 	if got := childKeys(tree, rootKey); strings.Join(got, " | ") != strings.Join(wantRoot, " | ") {
@@ -260,7 +285,7 @@ func TestBuildVerbTreeRealCatalogAllPresetsRegistered(t *testing.T) {
 
 	// Root children + the restored folder cascades (the regression's headline victims).
 	wantRoot := []string{
-		ConfigureItemKey, "01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract",
+		ConfigureItemKey, compressPDFItemKey, "01_Images", "02_Video", "03_Audio", "04_To Pdf", "05_Extract",
 		"06_Rotate left", "07_Rotate right", "08_Scale 1080p", "09_Scale 25%",
 		"10_Scale 720p", "11_Scale 75%", "12_Tempo - Pitch",
 	}
@@ -319,7 +344,7 @@ func TestBuildVerbTreeHundredPresetCatalogNoneDropped(t *testing.T) {
 	}
 	// Usage-first ordering still holds at this size: Configure leads, followed by Images.
 	kids := childKeys(tree, rootKey)
-	if len(kids) < 2 || kids[0] != ConfigureItemKey || kids[1] != "01_Images" {
+	if len(kids) < 3 || kids[0] != ConfigureItemKey || kids[1] != compressPDFItemKey || kids[2] != "01_Images" {
 		t.Fatalf("root children = %v, want 00_ConfigurePresets followed by 01_Images", kids)
 	}
 	// Every one of the 100 presets is reachable through a command under the root cascade.

@@ -28,3 +28,6 @@ GConverter-2.2-win64/
 
 # all release staging folders
 GConverter-*-win64/
+
+# Local AI agent instructions (kept locally, not tracked in repo)
+/AGENTS.md

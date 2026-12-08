@@ -1,5 +1,5 @@
 import { memo, useId, useState } from 'react';
-import { Ban, ChevronDown, ChevronRight } from 'lucide-react';
+import { Ban, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react';
 import type { JobDTO } from '../types/domain';
 import { estimatedRemaining } from '../lib/domainMath';
 import { EN_VALUES, type I18nKey } from '../i18n/catalog';
@@ -62,7 +62,9 @@ export const JobRow = memo(function JobRow({ job, rowIndex, nowMs, language, onC
   const eta = job.etaText || estimatedRemaining(job.state, job.startTime, nowMs, job.progress).text;
   const progressPct = Math.round(Math.min(100, Math.max(0, job.progress * 100)));
   const stateLabel = stateBadgeLabel(job);
-  const presetLabel = job.presetFullName === 'Compress PDF' ? t('CompressPDF') : job.presetFullName;
+  const isPDFCompression = job.presetFullName === 'Compress PDF';
+  const pdfRunning = isPDFCompression && job.state === 'InProgress';
+  const presetLabel = isPDFCompression ? t('CompressPDF') : job.presetFullName;
 
   return (
     <div role="row" aria-rowindex={rowIndex} className={QUEUE_COLUMNS + ' gap-y-0 border-b border-fc-tileBorder hover:bg-fc-window'}>
@@ -86,18 +88,27 @@ export const JobRow = memo(function JobRow({ job, rowIndex, nowMs, language, onC
         </span>
       </div>
       <div role="cell" className="min-w-0">
-        <div className="flex items-center gap-2">
-          <div
-            role="progressbar"
-            aria-label={filename}
-            aria-valuenow={progressPct}
-            className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-fc-tileHover"
-          >
-            <div className={`h-full ${job.state === 'Failed' ? 'bg-fc-error' : job.state === 'Done' ? 'bg-emerald-600' : 'bg-fc-main'}`} style={{ width: `${progressPct}%` }} />
+        {pdfRunning ? (
+          <div role="progressbar" aria-label={t('CompressingPDF')} className="flex items-center gap-1.5 text-[11px] text-fc-text">
+            <LoaderCircle size={13} aria-hidden="true" className="shrink-0 motion-safe:animate-spin" />
+            <span className="truncate" title={t('CompressingPDF')}>{t('CompressingPDF')}</span>
           </div>
-          <span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-fc-text">{progressPct}%</span>
-        </div>
-        {eta && <div className="truncate text-right text-[10px] tabular-nums text-fc-secondary" title={eta}>{eta}</div>}
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <div
+                role="progressbar"
+                aria-label={filename}
+                aria-valuenow={progressPct}
+                className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-fc-tileHover"
+              >
+                <div className={`h-full ${job.state === 'Failed' ? 'bg-fc-error' : job.state === 'Done' ? 'bg-emerald-600' : 'bg-fc-main'}`} style={{ width: `${progressPct}%` }} />
+              </div>
+              <span className="w-8 shrink-0 text-right text-[11px] tabular-nums text-fc-text">{progressPct}%</span>
+            </div>
+            {eta && <div className="truncate text-right text-[10px] tabular-nums text-fc-secondary" title={eta}>{eta}</div>}
+          </>
+        )}
       </div>
       <div role="cell" className="flex justify-center">
         {job.state === 'InProgress' && (

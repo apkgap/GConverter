@@ -33,11 +33,16 @@ type LineSink func(stream, line string)
 //
 // Paths never pass through a shell (docs/00 §11): args are an argv vector built by Argv.
 func RunHidden(ctx context.Context, exe string, args []string, sink LineSink) error {
+	return runHiddenInDir(ctx, exe, args, "", sink)
+}
+
+func runHiddenInDir(ctx context.Context, exe string, args []string, dir string, sink LineSink) error {
 	if sink == nil {
 		sink = func(string, string) {}
 	}
 
 	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Dir = dir
 	cmd.SysProcAttr = hiddenSysProcAttr()
 	// Belt and braces against the .NET quirk the legacy app inherited from cmd.exe semantics:
 	// never let the child inherit our stdio either.

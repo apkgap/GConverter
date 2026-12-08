@@ -303,7 +303,7 @@ func (e *Engine) onConversionFailed(job *domain.Job) {
 	e.cleanedUp[job.ID] = true
 	paths := append([]string(nil), job.OutputPaths...)
 	e.mu.Unlock()
-	e.logf("Conversion Failed.")
+	e.logf("Conversion Failed: %s", job.ErrorMessage)
 	e.deleteOutputs(paths)
 }
 

@@ -37,12 +37,27 @@ func (c *imageConverter) compressPDF(ctx context.Context, job *domain.Job) error
 		return err
 	}
 	defer os.RemoveAll(tempDir)
-	result := filepath.Join(tempDir, "compressed.pdf")
+	// Ghostscript on Windows can misread Unicode paths passed as CLI arguments.
+	// Go opens the original and output paths, and Ghostscript sees only ASCII filenames.
+	const inputName, resultName = "input.pdf", "compressed.pdf"
+	original, err := os.Open(job.InputPath)
+	if err != nil {
+		return err
+	}
+	defer original.Close()
+	staged, err := os.Create(filepath.Join(tempDir, inputName))
+	if err != nil {
+		return err
+	}
+	originalSize, stageErr := io.Copy(staged, original)
+	if err := errors.Join(stageErr, staged.Close(), original.Close(), runCtx.Err()); err != nil {
+		return err
+	}
 	args := []string{"-dSAFER", "-dBATCH", "-dNOPAUSE", "-dPDFSTOPONERROR", "-sDEVICE=pdfwrite",
-		"-dPDFSETTINGS=/ebook", "-sOutputFile=" + strings.ReplaceAll(result, "%", "%%"), "-f", job.InputPath}
+		"-dPDFSETTINGS=/ebook", "-sOutputFile=" + resultName, "-f", inputName}
 	c.reg.setSlot(job.ID, 0)
 	c.reg.setUserState(job.ID, UserStateConversion)
-	err = RunHidden(runCtx, gs, args, func(_ string, line string) {
+	err = runHiddenInDir(runCtx, gs, args, tempDir, func(_ string, line string) {
 		logf(c.reg.Logger(), "gs output: %s", line)
 	})
 	if c.isAborted(runCtx) {
@@ -51,7 +66,7 @@ func (c *imageConverter) compressPDF(ctx context.Context, job *domain.Job) error
 	if err != nil {
 		return fmt.Errorf("PDF compression failed: %w", err)
 	}
-	src, err := os.Open(result)
+	src, err := os.Open(filepath.Join(tempDir, resultName))
 	if err != nil {
 		return err
 	}
@@ -63,11 +78,7 @@ func (c *imageConverter) compressPDF(ctx context.Context, job *domain.Job) error
 	if info.Size() == 0 {
 		return errors.New(ErrorCantFindOutputFiles)
 	}
-	original, err := os.Stat(job.InputPath)
-	if err != nil {
-		return err
-	}
-	if info.Size() >= original.Size() {
+	if info.Size() >= originalSize {
 		return &JobFailedError{Message: "The PDF is already compact at this quality. No smaller file was produced."}
 	}
 	dst, err := os.Create(job.OutputPaths[0])

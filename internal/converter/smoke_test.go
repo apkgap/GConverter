@@ -260,8 +260,11 @@ func TestSmokeCompressMultipagePDF(t *testing.T) {
 	}
 
 	input := filepath.Join(dir, "เอกสาร สองหน้า.pdf")
-	args := []string{"-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", "-sOutputFile=" + input, page, page}
-	if err := RunHidden(ctx, gs, args, func(_ string, line string) { t.Log(line) }); err != nil {
+	args := []string{"-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", "-sOutputFile=fixture.pdf", "page.pdf", "page.pdf"}
+	if err := runHiddenInDir(ctx, gs, args, dir, func(_ string, line string) { t.Log(line) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "fixture.pdf"), input); err != nil {
 		t.Fatal(err)
 	}
 	original, err := os.ReadFile(input)
@@ -288,10 +291,14 @@ func TestSmokeCompressMultipagePDF(t *testing.T) {
 	if err := conv.Convert(ctx, job); err != nil {
 		t.Fatal(err)
 	}
-	if pages, err := countPDFPages(ctx, reg, output); err != nil || pages != 2 {
+	verifiedPath := filepath.Join(dir, "verify.pdf")
+	if err := os.Rename(output, verifiedPath); err != nil {
+		t.Fatal(err)
+	}
+	if pages, err := countPDFPages(ctx, reg, verifiedPath); err != nil || pages != 2 {
 		t.Fatalf("compressed page count = %d, %v; want two pages", pages, err)
 	}
-	compressed, err := os.Stat(output)
+	compressed, err := os.Stat(verifiedPath)
 	if err != nil {
 		t.Fatal(err)
 	}

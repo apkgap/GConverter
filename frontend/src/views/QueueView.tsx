@@ -47,6 +47,10 @@ export function QueueView({ onAddFiles, pickingFiles }: QueueViewProps): JSX.Ele
     [setBootError],
   );
 
+  const pdfRunning = summary.running > 0 && ids.some((id) => {
+    const job = byId[id];
+    return job?.state === 'InProgress' && job.presetFullName === 'Compress PDF';
+  });
   const overallPct = Math.round(summary.meanProgress * 100);
   const addButtonClass = 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-fc-mainDark px-3 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50';
   // Initial GetJobs hydration (App.tsx boot) — stand in for the counts/rows only while no server
@@ -178,7 +182,7 @@ export function QueueView({ onAddFiles, pickingFiles }: QueueViewProps): JSX.Ele
               {presets?.map((preset) => <option key={preset.fullName} value={preset.fullName}>{preset.fullName}</option>)}
             </select>
           </label>
-          {ids.length > 0 && <span className="tabular-nums">{t('QueueOverall', overallPct)}</span>}
+          {ids.length > 0 && <span className="tabular-nums">{pdfRunning ? t('CompressingPDF') : t('QueueOverall', overallPct)}</span>}
         </div>
       </div>
     </div>

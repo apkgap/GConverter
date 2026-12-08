@@ -16,6 +16,7 @@ export const UI_STRINGS = {
   CancelAllJobs: { en: "Cancel all", th: "ยกเลิกทั้งหมด" },
   AddFiles: { en: "Add files", th: "เพิ่มไฟล์" },
   CompressPDF: { en: "Compress PDF", th: "บีบอัด PDF" },
+  CompressingPDF: { en: "Compressing PDF", th: "กำลังบีบอัด PDF" },
   PDFNeedsGhostscript: {
     en: "Install Ghostscript for Windows (64-bit), then click Compress PDF again.",
     th: "ติดตั้ง Ghostscript สำหรับ Windows (64 บิต) แล้วกดบีบอัด PDF อีกครั้ง",
